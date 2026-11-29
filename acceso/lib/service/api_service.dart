@@ -791,10 +791,43 @@ class ApiService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getTodasMateriasCatalogo() =>
+      _getWithOfflineCache(
+        cacheKey: 'acad_todas_materias',
+        path: '/academico/materias',
+        parser: _asMapList,
+        fallback: const [],
+      );
+
+  Future<List<Map<String, dynamic>>> getClasesCatalogo({
+    String? periodoId,
+    String? grupoId,
+    String? profesorId,
+  }) {
+    final params = <String>[];
+    if (periodoId != null && periodoId.isNotEmpty) {
+      params.add('periodoId=${Uri.encodeQueryComponent(periodoId)}');
+    }
+    if (grupoId != null && grupoId.isNotEmpty) {
+      params.add('grupoId=${Uri.encodeQueryComponent(grupoId)}');
+    }
+    if (profesorId != null && profesorId.isNotEmpty) {
+      params.add('profesorId=${Uri.encodeQueryComponent(profesorId)}');
+    }
+    final q = params.isEmpty ? '' : '?${params.join('&')}';
+    return _getWithOfflineCache(
+      cacheKey: 'acad_clases_$q',
+      path: '/academico/clases$q',
+      parser: _asMapList,
+      fallback: const [],
+    );
+  }
+
   Future<Map<String, dynamic>?> crearHorarioClase({
     required String claseId,
     String? salonId,
     required int diaSemana,
+    List<int>? diasSemana,
     required String horaInicio,
     required String horaFin,
   }) async {
@@ -806,12 +839,15 @@ class ApiService {
           'claseId': claseId,
           if (salonId != null && salonId.isNotEmpty) 'salonId': salonId,
           'diaSemana': diaSemana,
+          if (diasSemana != null && diasSemana.isNotEmpty)
+            'diasSemana': diasSemana,
           'horaInicio': horaInicio,
           'horaFin': horaFin,
         },
       );
       if (resp.statusCode == 201 || resp.statusCode == 200) {
         await _cache.invalidatePrefix('acad_');
+        await _cache.invalidatePrefix('salones_');
         return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
       }
       lastError = ApiClient.extractErrorMessage(resp);
@@ -821,6 +857,59 @@ class ApiService {
       return null;
     }
   }
+
+  Future<bool> eliminarHorarioClase(String horarioId) async {
+    lastError = null;
+    try {
+      final resp = await _client.delete('/academico/horarios/$horarioId');
+      if (resp.statusCode == 200 || resp.statusCode == 204) {
+        await _cache.invalidatePrefix('acad_');
+        await _cache.invalidatePrefix('salones_');
+        return true;
+      }
+      lastError = ApiClient.extractErrorMessage(resp);
+      return false;
+    } catch (e) {
+      lastError = 'No se pudo eliminar el bloque: $e';
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getHorarioSemanal({
+    String? grupoId,
+    String? profesorId,
+    String? salonId,
+    String? periodoId,
+  }) {
+    final params = <String>[];
+    if (grupoId != null && grupoId.isNotEmpty) {
+      params.add('grupoId=${Uri.encodeQueryComponent(grupoId)}');
+    }
+    if (profesorId != null && profesorId.isNotEmpty) {
+      params.add('profesorId=${Uri.encodeQueryComponent(profesorId)}');
+    }
+    if (salonId != null && salonId.isNotEmpty) {
+      params.add('salonId=${Uri.encodeQueryComponent(salonId)}');
+    }
+    if (periodoId != null && periodoId.isNotEmpty) {
+      params.add('periodoId=${Uri.encodeQueryComponent(periodoId)}');
+    }
+    final q = params.isEmpty ? '' : '?${params.join('&')}';
+    return _getWithOfflineCache(
+      cacheKey: 'acad_horario_semana_$q',
+      path: '/academico/horarios/semana$q',
+      parser: _asMapList,
+      fallback: const [],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getClasesHoyProfesor(String profesorId) =>
+      _getWithOfflineCache(
+        cacheKey: 'acad_clases_hoy_$profesorId',
+        path: '/academico/profesores/$profesorId/clases-hoy',
+        parser: _asMapList,
+        fallback: const [],
+      );
 
   Future<List<Map<String, dynamic>>> getHorariosClase(String claseId) =>
       _getWithOfflineCache(
@@ -1140,6 +1229,8 @@ class ApiService {
     required String contactoInterno,
     String? contactoInternoId,
     required DateTime fechaVisita,
+    DateTime? fechaFin,
+    int? diasVigencia,
     String? horaInicio,
     String? horaFin,
     required String registradoPor,
@@ -1158,6 +1249,8 @@ class ApiService {
           if (contactoInternoId != null && contactoInternoId.isNotEmpty)
             'contactoInternoId': contactoInternoId,
           'fechaVisita': fechaVisita.toIso8601String(),
+          if (fechaFin != null) 'fechaFin': fechaFin.toIso8601String(),
+          if (diasVigencia != null) 'diasVigencia': diasVigencia,
           if (horaInicio != null && horaInicio.isNotEmpty)
             'horaInicio': horaInicio,
           if (horaFin != null && horaFin.isNotEmpty) 'horaFin': horaFin,
@@ -1232,6 +1325,61 @@ class ApiService {
         parser: _asMapList,
         fallback: const [],
       );
+
+  Future<List<Map<String, dynamic>>> getSalonesEstadoRango({
+    DateTime? desde,
+    DateTime? hasta,
+    bool soloLibres = false,
+  }) async {
+    final params = <String>['soloLibres=$soloLibres'];
+    if (desde != null) {
+      params.add('desde=${Uri.encodeQueryComponent(desde.toUtc().toIso8601String())}');
+    }
+    if (hasta != null) {
+      params.add('hasta=${Uri.encodeQueryComponent(hasta.toUtc().toIso8601String())}');
+    }
+    final q = params.join('&');
+    try {
+      final resp = await _client.get('/salones/estado?$q');
+      if (resp.statusCode == 200) {
+        return _asMapList(jsonDecode(resp.body));
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>> reubicarClaseSalon({
+    required String claseHorarioId,
+    required String nuevoSalonId,
+    DateTime? fecha,
+    String motivo = 'Cambio temporal de aula',
+  }) async {
+    lastError = null;
+    try {
+      final resp = await _client.post(
+        '/salones/reubicar-clase',
+        body: {
+          'claseHorarioId': claseHorarioId,
+          'nuevoSalonId': nuevoSalonId,
+          if (fecha != null) 'fecha': fecha.toIso8601String(),
+          'motivo': motivo,
+        },
+      );
+      if (resp.statusCode == 200) {
+        await _cache.invalidatePrefix('salones_');
+        await _cache.invalidatePrefix('acad_');
+        return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
+      }
+      final msg = ApiClient.extractErrorMessage(
+        resp,
+        fallback: 'No se pudo reubicar la clase.',
+      );
+      lastError = msg;
+      return {'success': false, 'message': msg};
+    } catch (e) {
+      return {'success': false, 'message': 'Error de conexión: $e'};
+    }
+  }
 
   Future<Map<String, dynamic>?> crearSalon({
     required String numero,
@@ -1827,6 +1975,42 @@ class ApiService {
     } catch (e) {
       lastError = 'Error al crear grupo: $e';
       return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getAlumnosDeGrupo(String grupoId) =>
+      _getWithOfflineCache(
+        cacheKey: 'cat_grupo_alumnos_$grupoId',
+        path: '/catalogos/grupos/$grupoId/alumnos',
+        parser: _asMapList,
+        fallback: const [],
+      );
+
+  Future<bool> asignarAlumnosAGrupo({
+    required String grupoId,
+    required List<String> alumnoIds,
+    bool reemplazar = true,
+  }) async {
+    lastError = null;
+    try {
+      final resp = await _client.put(
+        '/catalogos/grupos/$grupoId/alumnos',
+        body: {
+          'alumnoIds': alumnoIds,
+          'reemplazarListaCompleta': reemplazar,
+        },
+      );
+      if (resp.statusCode == 200) {
+        await _cache.invalidatePrefix('cat_grupo');
+        await _cache.invalidatePrefix('users_');
+        await _cache.invalidatePrefix('acad_');
+        return true;
+      }
+      lastError = ApiClient.extractErrorMessage(resp);
+      return false;
+    } catch (e) {
+      lastError = 'No se pudieron asignar alumnos al grupo: $e';
+      return false;
     }
   }
 

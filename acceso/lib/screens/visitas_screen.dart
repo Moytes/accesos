@@ -47,10 +47,66 @@ class _VisitasScreenState extends State<VisitasScreen> {
     });
   }
 
+  String _normalizarEstado(dynamic raw) {
+    final s = (raw ?? 'programada').toString().trim().toLowerCase();
+    switch (s) {
+      case 'pendiente':
+      case 'programada':
+        return 'programada';
+      case 'ingresado':
+      case 'en_campus':
+        return 'en_campus';
+      case 'finalizado':
+      case 'finalizada':
+        return 'finalizada';
+      case 'cancelado':
+      case 'cancelada':
+        return 'cancelada';
+      case 'expirado':
+      case 'expirada':
+        return 'expirada';
+      default:
+        return s;
+    }
+  }
+
+  String _estadoLabel(String normalized) {
+    switch (normalized) {
+      case 'programada':
+        return 'PROGRAMADA';
+      case 'en_campus':
+        return 'EN CAMPUS';
+      case 'finalizada':
+        return 'FINALIZADA';
+      case 'cancelada':
+        return 'CANCELADA';
+      case 'expirada':
+        return 'EXPIRADA';
+      default:
+        return normalized.toUpperCase();
+    }
+  }
+
+  Color _estadoColor(String normalized) {
+    switch (normalized) {
+      case 'en_campus':
+        return AppColors.success;
+      case 'finalizada':
+        return AppColors.primary;
+      case 'cancelada':
+        return AppColors.dangerRed;
+      case 'expirada':
+        return Colors.grey.shade600;
+      case 'programada':
+      default:
+        return AppColors.warning;
+    }
+  }
+
   List<Map<String, dynamic>> get _filtradas {
     final q = _search.trim().toLowerCase();
     return _visitas.where((v) {
-      final estado = (v['estado'] ?? 'pendiente').toString().toLowerCase();
+      final estado = _normalizarEstado(v['estado']);
       if (_filtroEstado != 'todos' && estado != _filtroEstado) return false;
       if (q.isEmpty) return true;
       final nom = (v['nombre'] ?? '').toString().toLowerCase();
@@ -62,24 +118,28 @@ class _VisitasScreenState extends State<VisitasScreen> {
     }).toList();
   }
 
-  Color _estadoColor(String estado) {
-    switch (estado.toLowerCase()) {
-      case 'ingresado':
-        return AppColors.success;
-      case 'finalizado':
-        return AppColors.primary;
-      case 'cancelado':
-        return AppColors.dangerRed;
-      default:
-        return AppColors.warning;
-    }
+  DateTime? _parseLocalDate(dynamic raw) {
+    if (raw == null) return null;
+    final dt = DateTime.tryParse(raw.toString());
+    if (dt == null) return null;
+    return DateUtils.dateOnly(dt.toLocal());
   }
 
   String _formatDate(dynamic raw) {
-    if (raw == null) return '';
-    final dt = DateTime.tryParse(raw.toString())?.toLocal();
-    if (dt == null) return raw.toString();
+    final dt = _parseLocalDate(raw);
+    if (dt == null) return raw?.toString() ?? '';
     return DateFormat('dd/MM/yyyy').format(dt);
+  }
+
+  String _formatRangoVisita(Map<String, dynamic> v) {
+    final inicioRaw = v['fecha_visita'] ?? v['fechaVisita'];
+    final finRaw = v['fecha_fin'] ?? v['fechaFin'] ?? v['qr_expira_at'];
+    final inicio = _parseLocalDate(inicioRaw);
+    final fin = _parseLocalDate(finRaw);
+    if (inicio != null && fin != null && fin.isAfter(inicio)) {
+      return '${DateFormat('dd/MM/yyyy').format(inicio)} al ${DateFormat('dd/MM/yyyy').format(fin)}';
+    }
+    return _formatDate(inicioRaw);
   }
 
   Future<void> _cancelarVisita(String visitaId) async {
@@ -128,12 +188,18 @@ class _VisitasScreenState extends State<VisitasScreen> {
     final motivo = (v['motivo'] ?? '').toString();
     final contacto =
         (v['contacto_interno'] ?? v['contactoInterno'] ?? '').toString();
-    final fecha = _formatDate(v['fecha_visita'] ?? v['fechaVisita']);
+    final fecha = _formatRangoVisita(v);
     final hi = (v['hora_inicio'] ?? v['horaInicio'] ?? '').toString();
     final hf = (v['hora_fin'] ?? v['horaFin'] ?? '').toString();
+    final horario = hi.isNotEmpty && hf.isNotEmpty
+        ? ' · ${hi.substring(0, hi.length >= 5 ? 5 : hi.length)}-${hf.substring(0, hf.length >= 5 ? 5 : hf.length)}'
+        : ' · Todo el día';
     final qr =
         (v['qr_codigo'] ?? v['qrCodigo'] ?? v['codigo'] ?? id).toString();
-    final estado = (v['estado'] ?? 'pendiente').toString().toLowerCase();
+    final estado = _normalizarEstado(v['estado']);
+    final puedeCancelar = estado == 'programada' || estado == 'en_campus';
+    final mostrarQr =
+        qr.isNotEmpty && estado != 'cancelada' && estado != 'expirada';
 
     showModalBottomSheet<void>(
       context: context,
@@ -171,7 +237,8 @@ class _VisitasScreenState extends State<VisitasScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                '$fecha${hi.isNotEmpty ? " · $hi-$hf" : ""}',
+                '$fecha$horario',
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -182,7 +249,7 @@ class _VisitasScreenState extends State<VisitasScreen> {
                 Text('Motivo: $motivo', textAlign: TextAlign.center),
               ],
               const SizedBox(height: 16),
-              if (qr.isNotEmpty && estado != 'cancelado')
+              if (mostrarQr)
                 QrImageView(
                   data: qr,
                   version: QrVersions.auto,
@@ -200,7 +267,7 @@ class _VisitasScreenState extends State<VisitasScreen> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  if (estado != 'cancelado')
+                  if (puedeCancelar)
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () {
@@ -215,12 +282,15 @@ class _VisitasScreenState extends State<VisitasScreen> {
                         ),
                       ),
                     ),
-                  if (estado != 'cancelado') const SizedBox(width: 10),
+                  if (puedeCancelar) const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Share.share(
-                          'Pase de Visita CONTROL+\nVisitante: $nombre ($empresa)\nFecha: $fecha\nCódigo QR: $qr',
+                          'Pase de Visita CONTROL+\n'
+                          'Visitante: $nombre ($empresa)\n'
+                          'Vigencia: $fecha$horario\n'
+                          'Código QR: $qr',
                         );
                       },
                       icon: const Icon(Icons.share),
@@ -283,13 +353,15 @@ class _VisitasScreenState extends State<VisitasScreen> {
                       children: [
                         _chip('todos', 'Todas'),
                         const SizedBox(width: 6),
-                        _chip('pendiente', 'Pendientes'),
+                        _chip('programada', 'Programadas'),
                         const SizedBox(width: 6),
-                        _chip('ingresado', 'En Campus'),
+                        _chip('en_campus', 'En Campus'),
                         const SizedBox(width: 6),
-                        _chip('finalizado', 'Finalizadas'),
+                        _chip('finalizada', 'Finalizadas'),
                         const SizedBox(width: 6),
-                        _chip('cancelado', 'Canceladas'),
+                        _chip('cancelada', 'Canceladas'),
+                        const SizedBox(width: 6),
+                        _chip('expirada', 'Expiradas'),
                       ],
                     ),
                   ),
@@ -302,82 +374,81 @@ class _VisitasScreenState extends State<VisitasScreen> {
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
                     : RefreshIndicator(
-                      onRefresh: _cargarVisitas,
-                      child: items.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: [
-                                Icon(
-                                  Icons.badge_outlined,
-                                  size: 60,
-                                  color: Colors.grey[400],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No hay visitas que coincidan con el filtro.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: Colors.grey[600]),
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(14),
-                              itemCount: items.length,
-                              itemBuilder: (ctx, i) {
-                                final v = items[i];
-                                final est =
-                                    (v['estado'] ?? 'pendiente').toString();
-                                final color = _estadoColor(est);
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  color: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                        onRefresh: _cargarVisitas,
+                        child: items.isEmpty
+                            ? ListView(
+                                padding: const EdgeInsets.all(32),
+                                children: [
+                                  Icon(
+                                    Icons.badge_outlined,
+                                    size: 60,
+                                    color: Colors.grey[400],
                                   ),
-                                  child: ListTile(
-                                    onTap: () => _mostrarDetallePase(v),
-                                    leading: CircleAvatar(
-                                      backgroundColor: color.withOpacity(0.15),
-                                      child: Icon(Icons.qr_code, color: color),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'No hay visitas que coincidan con el filtro.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.grey[600]),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(14),
+                                itemCount: items.length,
+                                itemBuilder: (ctx, i) {
+                                  final v = items[i];
+                                  final est = _normalizarEstado(v['estado']);
+                                  final color = _estadoColor(est);
+                                  return Card(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    color: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
-                                    title: Text(
-                                      (v['nombre'] ?? 'Visitante').toString(),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryDark,
+                                    child: ListTile(
+                                      onTap: () => _mostrarDetallePase(v),
+                                      leading: CircleAvatar(
+                                        backgroundColor: color.withAlpha(38),
+                                        child: Icon(Icons.qr_code, color: color),
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      '${v['empresa'] ?? ''} · ${_formatDate(v['fecha_visita'] ?? v['fechaVisita'])}\nRecibe: ${v['contacto_interno'] ?? v['contactoInterno'] ?? ''}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey[700],
-                                      ),
-                                    ),
-                                    isThreeLine: true,
-                                    trailing: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: color.withOpacity(0.14),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        est.toUpperCase(),
-                                        style: TextStyle(
-                                          color: color,
+                                      title: Text(
+                                        (v['nombre'] ?? 'Visitante').toString(),
+                                        style: const TextStyle(
                                           fontWeight: FontWeight.bold,
-                                          fontSize: 10.5,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${v['empresa'] ?? ''} · ${_formatRangoVisita(v)}\nRecibe: ${v['contacto_interno'] ?? v['contactoInterno'] ?? ''}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[700],
+                                        ),
+                                      ),
+                                      isThreeLine: true,
+                                      trailing: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: color.withAlpha(36),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          _estadoLabel(est),
+                                          style: TextStyle(
+                                            color: color,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 10.5,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
+                                  );
+                                },
+                              ),
+                      ),
               ),
             ),
           ],

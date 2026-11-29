@@ -8,6 +8,7 @@ import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
 import '../widgets/admin_ui_components.dart';
+import 'horario_semanal_screen.dart';
 import 'qralumnos.dart';
 
 class GestionInstitucionalScreen extends StatefulWidget {
@@ -78,6 +79,9 @@ class _GestionInstitucionalScreenState
   Future<List<Map<String, dynamic>>> _cargarCatalogoMaterias(
     List<Map<String, dynamic>> users,
   ) async {
+    final direct = await _api.getTodasMateriasCatalogo();
+    if (direct.isNotEmpty) return direct;
+
     final profIds = <String>{};
     for (final u in users) {
       final rol = (u['rol'] ?? '').toString().toLowerCase();
@@ -388,11 +392,11 @@ class _GestionInstitucionalScreenState
     final codCtrl = TextEditingController();
     final nomCtrl = TextEditingController();
     final profes = _filtrarUsuariosPorRol({'profesor', 'tutor'});
-    String? profId = profes.isNotEmpty ? profes.first['id']?.toString() : null;
+    String? profId;
 
     final ok = await _showFormSheet(
       title: 'Crear Materia',
-      subtitle: 'Asigna la asignatura a un profesor titular',
+      subtitle: 'Asigna la asignatura (puede impartirse por varios docentes)',
       submitLabel: 'Crear Materia',
       builder: (ctx, setDlg) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -414,25 +418,33 @@ class _GestionInstitucionalScreenState
           ),
           if (profes.isNotEmpty) ...[
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
+            DropdownButtonFormField<String?>(
               value: profId,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'Profesor titular',
+                labelText: 'Profesor titular (opcional)',
                 border: OutlineInputBorder(),
               ),
-              items: profes
-                  .map(
-                    (p) => DropdownMenuItem(
-                      value: p['id'].toString(),
-                      child: Text(
-                        p['nombre']?.toString() ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text(
+                    'Sin titular fijo (impartida por varios docentes)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ...profes.map(
+                  (p) => DropdownMenuItem<String?>(
+                    value: p['id'].toString(),
+                    child: Text(
+                      p['nombre']?.toString() ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  )
-                  .toList(),
+                  ),
+                ),
+              ],
               onChanged: (v) => setDlg(() => profId = v),
             ),
           ],
@@ -702,13 +714,32 @@ class _GestionInstitucionalScreenState
     bool cargandoClases = true;
     bool cargaIniciada = false;
 
-    int dia = 1;
-    TimeOfDay horaInicio = const TimeOfDay(hour: 8, minute: 0);
-    TimeOfDay horaFin = const TimeOfDay(hour: 10, minute: 0);
+    final Set<int> diasSel = {1};
+    TimeOfDay horaInicio = const TimeOfDay(hour: 7, minute: 0);
+    TimeOfDay horaFin = const TimeOfDay(hour: 9, minute: 0);
     String? salonId = _salones.isNotEmpty ? _salones.first['id']?.toString() : null;
+
+    const diasCorto = {
+      1: 'Lun',
+      2: 'Mar',
+      3: 'Mié',
+      4: 'Jue',
+      5: 'Vie',
+      6: 'Sáb',
+      7: 'Dom',
+    };
 
     String fmtTime(TimeOfDay t) =>
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+    bool horarioEnRango() {
+      final iniMin = horaInicio.hour * 60 + horaInicio.minute;
+      final finMin = horaFin.hour * 60 + horaFin.minute;
+      return iniMin >= 7 * 60 &&
+          iniMin <= 22 * 60 &&
+          finMin <= 23 * 60 &&
+          finMin > iniMin;
+    }
 
     Future<void> cargarClasesGrupo(
       String codigo,
@@ -812,24 +843,44 @@ class _GestionInstitucionalScreenState
                 onChanged: (v) => setDlg(() => claseId = v),
               ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
-              value: dia,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Día',
-                border: OutlineInputBorder(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Días de la semana (7:00 AM - 10:00 PM):',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey[700],
+                ),
               ),
-              items: const [
-                DropdownMenuItem(value: 1, child: Text('Lunes')),
-                DropdownMenuItem(value: 2, child: Text('Martes')),
-                DropdownMenuItem(value: 3, child: Text('Miércoles')),
-                DropdownMenuItem(value: 4, child: Text('Jueves')),
-                DropdownMenuItem(value: 5, child: Text('Viernes')),
-                DropdownMenuItem(value: 6, child: Text('Sábado')),
-              ],
-              onChanged: (v) {
-                if (v != null) setDlg(() => dia = v);
-              },
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: diasCorto.entries.map((e) {
+                final sel = diasSel.contains(e.key);
+                return FilterChip(
+                  label: Text(e.value),
+                  selected: sel,
+                  selectedColor: AppColors.primaryDark,
+                  checkmarkColor: Colors.white,
+                  labelStyle: TextStyle(
+                    color: sel ? Colors.white : AppColors.primaryDark,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  onSelected: (v) {
+                    setDlg(() {
+                      if (v) {
+                        diasSel.add(e.key);
+                      } else if (diasSel.length > 1) {
+                        diasSel.remove(e.key);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
             ),
             const SizedBox(height: 10),
             Row(
@@ -863,6 +914,18 @@ class _GestionInstitucionalScreenState
                 ),
               ],
             ),
+            if (!horarioEnRango())
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Horario permitido: 07:00 a 22:00 inicio (fin máximo 23:00 y > inicio).',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.dangerRed,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             if (_salones.isNotEmpty) ...[
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
@@ -897,17 +960,147 @@ class _GestionInstitucionalScreenState
         _snack('Selecciona un grupo que tenga al menos una clase.', error: true);
         return;
       }
+      if (!horarioEnRango()) {
+        _snack('El horario debe estar entre 07:00 y 22:00 (fin máx. 23:00).', error: true);
+        return;
+      }
+      final diasOrdenados = diasSel.toList()..sort();
       final res = await _api.crearHorarioClase(
         claseId: cId,
         salonId: salonId,
-        diaSemana: dia,
+        diaSemana: diasOrdenados.first,
+        diasSemana: diasOrdenados,
         horaInicio: fmtTime(horaInicio),
         horaFin: fmtTime(horaFin),
       );
       if (res != null) {
-        _snack('Horario asignado correctamente.');
+        _snack('Horario asignado en ${diasOrdenados.length} ${diasOrdenados.length == 1 ? "día" : "días"}.');
       } else {
         _snack(_api.lastError ?? 'No se pudo asignar horario.', error: true);
+      }
+    }
+  }
+
+  Future<void> _gestionarAlumnosGrupoDialog(Map<String, dynamic> grupo) async {
+    final grupoId = (grupo['id'] ?? '').toString();
+    final grupoCod = (grupo['codigo'] ?? 'Grupo').toString();
+    final alumnos = _filtrarUsuariosPorRol({'alumno'});
+    if (alumnos.isEmpty) {
+      _snack('No hay alumnos registrados todavía.', error: true);
+      return;
+    }
+
+    final actuales = await _api.getAlumnosDeGrupo(grupoId);
+    if (!mounted) return;
+
+    final Set<String> seleccionados = {
+      for (final a in actuales)
+        if ((a['id'] ?? '').toString().isNotEmpty) a['id'].toString(),
+    };
+    if (seleccionados.isEmpty) {
+      for (final u in alumnos) {
+        if ((u['grupo_id'] ?? '').toString() == grupoId &&
+            (u['id'] ?? '').toString().isNotEmpty) {
+          seleccionados.add(u['id'].toString());
+        }
+      }
+    }
+
+    String filtro = '';
+    final ok = await _showFormSheet(
+      title: 'Alumnos de $grupoCod',
+      subtitle: 'Marca los alumnos que pertenecen a este grupo',
+      submitLabel: 'Guardar Alumnos',
+      builder: (ctx, setDlg) {
+        final q = filtro.trim().toLowerCase();
+        final filtrados = alumnos.where((a) {
+          if (q.isEmpty) return true;
+          final nom = (a['nombre'] ?? '').toString().toLowerCase();
+          final mat = (a['matricula'] ?? '').toString().toLowerCase();
+          final grp = (a['grupo'] ?? '').toString().toLowerCase();
+          return nom.contains(q) || mat.contains(q) || grp.contains(q);
+        }).toList();
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Buscar alumno por nombre, matrícula o grupo...',
+                prefixIcon: Icon(Icons.search, size: 20),
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => setDlg(() => filtro = v),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Seleccionados: ${seleccionados.length}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryDark,
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 290,
+              child: ListView.builder(
+                itemCount: filtrados.length,
+                itemBuilder: (c, i) {
+                  final a = filtrados[i];
+                  final aid = (a['id'] ?? '').toString();
+                  final mat = (a['matricula'] ?? '').toString();
+                  final otroGrupo = (a['grupo'] ?? '').toString();
+                  final checked = seleccionados.contains(aid);
+                  return CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppColors.primaryDark,
+                    value: checked,
+                    title: Text(
+                      (a['nombre'] ?? 'Alumno').toString(),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (mat.isNotEmpty) 'Mat: $mat',
+                        if (otroGrupo.isNotEmpty &&
+                            (a['grupo_id'] ?? '').toString() != grupoId)
+                          'Actual: $otroGrupo',
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onChanged: (v) {
+                      setDlg(() {
+                        if (v == true) {
+                          seleccionados.add(aid);
+                        } else {
+                          seleccionados.remove(aid);
+                        }
+                      });
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (ok == true) {
+      final saved = await _api.asignarAlumnosAGrupo(
+        grupoId: grupoId,
+        alumnoIds: seleccionados.toList(),
+        reemplazar: true,
+      );
+      if (saved) {
+        _snack('Alumnos actualizados para $grupoCod.');
+        _cargarTodo();
+      } else {
+        _snack(_api.lastError ?? 'No se pudieron guardar los alumnos.', error: true);
       }
     }
   }
@@ -1809,7 +2002,14 @@ class _GestionInstitucionalScreenState
                           color: AppColors.primaryDark,
                         ),
                       ),
-                      subtitle: Text((g['carrera'] ?? '').toString()),
+                      subtitle: Text(
+                        '${(g['carrera'] ?? '').toString()} · ${g['total_alumnos'] ?? 0} alumnos',
+                      ),
+                      trailing: TextButton.icon(
+                        onPressed: () => _gestionarAlumnosGrupoDialog(g),
+                        icon: const Icon(Icons.person_add_alt_1, size: 17),
+                        label: const Text('Alumnos'),
+                      ),
                     ),
                   ),
                 ),
@@ -1854,9 +2054,22 @@ class _GestionInstitucionalScreenState
                     onTap: () => _crearClaseDialog(),
                   ),
                   ExecutiveModuleCard(
+                    icon: Icons.calendar_view_week_rounded,
+                    title: 'Tablero Horario (7 AM - 10 PM)',
+                    description:
+                        'Ver horario semanal completo por grupo, profesor o salón',
+                    color: AppColors.primaryDark,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const HorarioSemanalScreen(),
+                      ),
+                    ),
+                  ),
+                  ExecutiveModuleCard(
                     icon: Icons.schedule,
                     title: 'Asignar Horario de Clase',
-                    description: 'Filtrar por grupo/clase y elegir horario y salón',
+                    description: 'Asignar días (Lun-Dom), horario 7AM-10PM y salón',
                     color: AppColors.accentBlue,
                     onTap: _crearHorarioDialog,
                   ),

@@ -126,6 +126,10 @@ class _GruposScreenState extends State<GruposScreen> {
                                 final totalAlumnos =
                                     item['total_alumnos']?.toString();
                                 final periodo = item['periodo']?.toString();
+                                final horario =
+                                    (item['horario'] ?? '').toString();
+                                final salonHoy =
+                                    (item['salon_hoy'] ?? '').toString();
 
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 12),
@@ -209,6 +213,38 @@ class _GruposScreenState extends State<GruposScreen> {
                                               ),
                                             ],
                                           ),
+                                          if (horario.isNotEmpty) ...[
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              horario,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.grey[700],
+                                              ),
+                                            ),
+                                          ],
+                                          if (salonHoy.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.warning.withAlpha(32),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                'Cambio de aula hoy: $salonHoy',
+                                                style: const TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFFB26A00),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: 12),
                                           Wrap(
                                             spacing: 8,

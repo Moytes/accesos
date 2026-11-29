@@ -304,6 +304,39 @@ class _MateriasScreenState extends State<MateriasScreen> {
                 ),
               ],
             ),
+            if ((materia['horario'] ?? '').toString().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(Icons.schedule, size: 15, color: Colors.grey[600]),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      materia['horario'].toString(),
+                      style: TextStyle(fontSize: 12.5, color: Colors.grey[700]),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if ((materia['salon_hoy'] ?? '').toString().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3CD),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Cambio de aula hoy: ${materia['salon_hoy']}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFB26A00),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -34,6 +34,7 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
   List<Map<String, dynamic>> _salones = [];
   List<Map<String, dynamic>> _misReservaciones = [];
   List<Map<String, dynamic>> _clasesProfesor = [];
+  List<Map<String, dynamic>> _clasesHoy = [];
 
   String? _salonSeleccionadoId;
   String? _claseSeleccionadaId;
@@ -61,27 +62,172 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
     super.dispose();
   }
 
+  bool _salonEstaDisponible(Map<String, dynamic> s) =>
+      s['disponible'] == true || s['ocupado'] == false;
+
   Future<void> _cargarDatos() async {
     setState(() => _isLoading = true);
     final results = await Future.wait([
       _apiService.getSalonesConEstado(),
       _apiService.getReservacionesActivasProfesor(widget.profesorId),
       _apiService.getMateriasByProfesor(widget.profesorId),
+      _apiService.getClasesHoyProfesor(widget.profesorId),
     ]);
 
     if (!mounted) return;
     final salones = results[0];
-    final disponibles = salones.where((s) => s['disponible'] == true).toList();
+    final disponibles = salones.where(_salonEstaDisponible).toList();
 
     setState(() {
       _salones = salones;
       _misReservaciones = results[1];
       _clasesProfesor = results[2];
+      _clasesHoy = results[3];
       if (_salonSeleccionadoId == null && disponibles.isNotEmpty) {
         _salonSeleccionadoId = disponibles.first['id']?.toString();
       }
       _isLoading = false;
     });
+  }
+
+  Future<void> _reubicarClaseSheet(Map<String, dynamic> claseHoy) async {
+    final horarioId = (claseHoy['clase_horario_id'] ?? '').toString();
+    if (horarioId.isEmpty) return;
+
+    final desde = DateTime.tryParse('${claseHoy['fecha_inicio_utc'] ?? ''}');
+    final hasta = DateTime.tryParse('${claseHoy['fecha_fin_utc'] ?? ''}');
+    final libres = await _apiService.getSalonesEstadoRango(
+      desde: desde,
+      hasta: hasta,
+      soloLibres: true,
+    );
+    if (!mounted) return;
+
+    final candidatoSalones = libres.isNotEmpty
+        ? libres
+        : _salones.where(_salonEstaDisponible).toList();
+    if (candidatoSalones.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay salones libres disponibles en ese horario hoy.'),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      return;
+    }
+
+    String nuevoSalonId = candidatoSalones.first['id'].toString();
+    final motivoCtrl = TextEditingController(
+      text: claseHoy['salon_fijo_ocupado_evento'] == true
+          ? 'Salón habitual ocupado por evento institucional'
+          : 'Cambio temporal de aula por hoy',
+    );
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cambiar aula por hoy',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${claseHoy['materia_nombre'] ?? ''} · ${claseHoy['grupo_codigo'] ?? ''} (${claseHoy['hora_inicio']}-${claseHoy['hora_fin']})',
+                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: nuevoSalonId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Salón libre disponible hoy',
+                  border: OutlineInputBorder(),
+                ),
+                items: candidatoSalones.map((s) {
+                  final num = (s['numero'] ?? '').toString();
+                  final nom = (s['nombre'] ?? '').toString();
+                  final edif = (s['edificio'] ?? '').toString();
+                  return DropdownMenuItem(
+                    value: s['id'].toString(),
+                    child: Text(
+                      '$num${nom.isNotEmpty ? " · $nom" : ""}${edif.isNotEmpty ? " ($edif)" : ""}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
+                onChanged: (v) {
+                  if (v != null) setSheet(() => nuevoSalonId = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: motivoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Motivo del cambio (visible para el grupo)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.swap_horiz_rounded),
+                  label: const Text('Confirmar Cambio Solo Hoy'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryDark,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (ok != true || !mounted) return;
+    final res = await _apiService.reubicarClaseSalon(
+      claseHorarioId: horarioId,
+      nuevoSalonId: nuevoSalonId,
+      motivo: motivoCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    final exito = res['success'] == true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          exito
+              ? 'Aula reubicada por hoy. Tu salón habitual quedó libre para hoy.'
+              : (res['message']?.toString() ?? 'No se pudo reubicar.'),
+        ),
+        backgroundColor: exito ? AppColors.success : AppColors.dangerRed,
+      ),
+    );
+    if (exito) await _cargarDatos();
   }
 
   Future<void> _reservar() async {
@@ -195,7 +341,7 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final libres = _salones.where((s) => s['disponible'] == true).toList();
+    final libres = _salones.where(_salonEstaDisponible).toList();
 
     return SessionWrapper(
       child: Scaffold(
@@ -217,6 +363,113 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                   children: [
+                    if (_clasesHoy.isNotEmpty) ...[
+                      const Text(
+                        'Mis Clases de Hoy (Cambio de Aula)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ..._clasesHoy.map((ch) {
+                        final reubicado = ch['reubicado_hoy'] == true;
+                        final conflicto = ch['salon_fijo_ocupado_evento'] == true;
+                        final salonFijo =
+                            '${ch['salon_fijo_numero'] ?? ''} ${(ch['salon_fijo_nombre'] ?? '').toString()}'.trim();
+                        final salonHoy =
+                            '${ch['salon_hoy_numero'] ?? ''} ${(ch['salon_hoy_nombre'] ?? '').toString()}'.trim();
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: conflicto
+                                  ? AppColors.dangerRed
+                                  : (reubicado
+                                      ? AppColors.warning
+                                      : Colors.transparent),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${ch['materia_nombre'] ?? ''} (${ch['grupo_codigo'] ?? ''})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14.5,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${ch['hora_inicio']}-${ch['hora_fin']}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  reubicado
+                                      ? 'Reubicada hoy a: $salonHoy (habitual: $salonFijo)'
+                                      : 'Aula habitual: ${salonFijo.isNotEmpty ? salonFijo : "Sin aula"}',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: reubicado
+                                        ? const Color(0xFFB26A00)
+                                        : Colors.grey[700],
+                                    fontWeight: reubicado
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                                if (conflicto && !reubicado) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Aviso: tu aula habitual fue solicitada hoy (${ch['evento_motivo'] ?? 'evento'}).',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.dangerRed,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _reubicarClaseSheet(ch),
+                                    icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                                    label: Text(
+                                      reubicado
+                                          ? 'Cambiar a otra aula'
+                                          : 'Cambiar aula por hoy',
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primaryDark,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 12),
+                    ],
                     if (_misReservaciones.isNotEmpty) ...[
                       const Text(
                         'Mis Reservaciones Activas',
@@ -310,9 +563,25 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
                                         ),
                                       ),
                                       DropdownMenuItem(
-                                        value: 'extraordinario',
+                                        value: 'clase_extra',
                                         child: Text(
-                                          'Extraordinario',
+                                          'Clase extra / Reposición',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'tutoria_grupal',
+                                        child: Text(
+                                          'Tutoría grupal',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'tutoria_individual',
+                                        child: Text(
+                                          'Tutoría individual',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -321,14 +590,6 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
                                         value: 'evento',
                                         child: Text(
                                           'Evento',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'clase_reposicion',
-                                        child: Text(
-                                          'Reposición',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -474,7 +735,7 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
                       spacing: 8,
                       runSpacing: 8,
                       children: _salones.map((s) {
-                        final disp = s['disponible'] == true;
+                        final disp = _salonEstaDisponible(s);
                         final num = s['numero']?.toString() ?? '';
                         return Chip(
                           avatar: Icon(

@@ -1,351 +1,448 @@
 /*
  * ============================================================
- *  FIRMWARE ESP32 — Sistema de Control de Acceso con QR
+ *  FIRMWARE ESP32 — Control+ IoT Access Control (v2)
  *  Módulo Scanner: GM65 (comunicación serial UART)
- *  Backend: ASP.NET Core → POST /api/accesos/validar
+ *  Backend: ASP.NET Core (.NET 10) → backend/iot-api
+ *    - GET  /health
+ *    - GET  /api/Ping
+ *    - POST /api/accesos/heartbeat
+ *    - POST /api/accesos/validar
  * ============================================================
  *
- *  Conexiones ESP32 ↔ GM65:
- *    ESP32 GPIO16 (RX2) ← GM65 TX
- *    ESP32 GPIO17 (TX2) → GM65 RX
- *    ESP32 5V           → GM65 VCC
- *    ESP32 GND          → GM65 GND
+ *  Conexiones ESP32 <-> GM65:
+ *    ESP32 GPIO16 (RX2) <- GM65 TX
+ *    ESP32 GPIO17 (TX2) -> GM65 RX
+ *    ESP32 5V           -> GM65 VCC
+ *    ESP32 GND          -> GM65 GND
  *
- *  Conexiones ESP32 ↔ Indicadores:
- *    GPIO 25 → LED Verde  (acceso concedido)
- *    GPIO 26 → LED Rojo   (acceso denegado)
- *    GPIO 27 → Buzzer
- *    GPIO 33 → LED Azul   (estado WiFi/conexión)
+ *  Conexiones ESP32 <-> Indicadores:
+ *    GPIO 25 -> LED Verde  (acceso concedido)
+ *    GPIO 26 -> LED Rojo   (acceso denegado / error)
+ *    GPIO 27 -> Buzzer     (feedback auditivo)
+ *    GPIO 33 -> LED Azul   (estado WiFi + servidor online)
+ *    RELAY_PIN (-1 por defecto, opcional) -> Relevador / Torniquete
+ *
+ *  Conexiones ESP32 <-> Pantalla LCD 16x2 I2C (HW-61):
+ *    ESP32 GPIO21 (D21) -> LCD SDA
+ *    ESP32 GPIO22 (D22) -> LCD SCL
+ *    ESP32 VIN (5V)     -> LCD VCC
+ *    ESP32 GND          -> LCD GND
  *
  *  Serial Monitor: 115200 baud
- *  GM65 UART:      9600 baud
+ *  GM65 UART:      9600 baud (autodetección fallback 115200)
  * ============================================================
  */
 
+// Habilitar / deshabilitar soporte de pantalla LCD 16x2 I2C
+#define LCD_ENABLED             true
+
+#include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <ctype.h>
+#if LCD_ENABLED
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#endif
 
 // ===================== CONFIGURACIÓN WiFi =====================
-const char* WIFI_SSID     = "TU_RED_WIFI";                   // ← Cambia esto
-const char* WIFI_PASSWORD  = "TU_PASSWORD_WIFI";              // ← Cambia esto
+const char* WIFI_SSID     = "CHroNet_73AF";                   // <- Cambia esto
+const char* WIFI_PASSWORD = "G74RczvZPd";              // <- Cambia esto
 
 // ===================== CONFIGURACIÓN SERVIDOR =================
-const char* SERVER_URL       = "https://qrgodimoi-gbc4fpfba7fgexfc.westus-01.azurewebsites.net";
-const char* ENDPOINT_VALIDAR = "/api/accesos/validar";
-const char* ENDPOINT_PING    = "/api/Ping";
-const char* API_KEY          = "CAMBIA_TU_API_KEY_IOT";        // ← Debe coincidir con IoT__ApiKey en Azure
+// AWS EC2 (BackendIO): http://3.232.18.95:6500 (sin barra diagonal final)
+const char* SERVER_URL         = "http://3.232.18.95:6500";
+const char* ENDPOINT_HEALTH    = "/health";
+const char* ENDPOINT_PING      = "/api/Ping";
+const char* ENDPOINT_VALIDAR   = "/api/accesos/validar";
+const char* ENDPOINT_HEARTBEAT = "/api/accesos/heartbeat";
 
-// ===================== CONFIGURACIÓN ZONA =====================
-const char* ZONE_ID = "puerta-principal";  // ← Cambia según la ubicación
+// Clave maestra (IoT__ApiKey) o clave individual del lector (SHA-256 en public.dispositivos_iot.api_key_hash)
+const char* API_KEY            = "1MVygQCU1K1D3mWMlLvjiwnZQOZoDL+nd+lMYqUtySja9H0ljiNkKumsQcmgoWtv";
+
+// Código registrado en public.dispositivos_iot.codigo_dispositivo (ej. "ESP32-PUERTA-01")
+// Si aún no registras el dispositivo en BD, puedes dejarlo en "" para operar solo con ZONE_ID y clave maestra.
+const char* DEVICE_CODE        = "ESP32-PUERTA-01";
+const bool  SEND_DEVICE_AUTH_HEADER = true;                  // Envía header X-Device-Code cuando DEVICE_CODE no está vacío
+
+// ===================== CONFIGURACIÓN ZONA / MODO ==============
+// UUID, código o nombre en public.zones (ej. "puerta-principal" o "Z-NORTE")
+const char* ZONE_ID                = "puerta-principal";
+const bool  SEGUNDA_PASADA_DEFAULT = false;                  // Cambiar a true solo en lectores dedicados a 2da pasada de lista
 
 // ===================== PINES HARDWARE =========================
-#define GM65_RX_PIN   16   // ESP32 RX2 ← GM65 TX
-#define GM65_TX_PIN   17   // ESP32 TX2 → GM65 RX
-#define GM65_BAUD     9600 // Baudrate del GM65
+#define GM65_RX_PIN       16    // ESP32 RX2 <- GM65 TX
+#define GM65_TX_PIN       17    // ESP32 TX2 -> GM65 RX
+#define GM65_BAUD         9600  // Baudrate estándar del GM65
 
-#define LED_VERDE     25
-#define LED_ROJO      26
-#define BUZZER_PIN    27
-#define LED_ESTADO    33   // LED azul de estado
+#define LED_VERDE         25
+#define LED_ROJO          26
+#define BUZZER_PIN        27
+#define LED_ESTADO        33    // LED azul de estado
 
-// ===================== TIEMPOS ================================
-#define WIFI_TIMEOUT_MS         15000
-#define WIFI_RECONNECT_DELAY_MS 5000
+// Polaridad y tipo de carga conectada en D25 (Verde) y D26 (Rojo):
+// - LEDs 5 mm con resistencia 220Ω: INDICADOR_ACTIVE_HIGH = true,  INDICADOR_ES_RELE = false
+// - Módulo Relé 2 canales común:    INDICADOR_ACTIVE_HIGH = false, INDICADOR_ES_RELE = true
+#define INDICADOR_ACTIVE_HIGH   true
+#define INDICADOR_ES_RELE       false
+
+// true  = Modo semáforo: foco ROJO encendido en reposo ("Alto"), cambia a VERDE al acreditar
+// false = Ambos apagados en reposo; solo enciende VERDE o ROJO tras escanear un QR
+#define MODO_SEMAFORO_REPOSO    false
+
+// Relevador opcional para chapa / torniquete (-1 = deshabilitado)
+#define RELAY_PIN         -1
+#define RELAY_ACTIVE_HIGH true
+#define RELAY_PULSE_MS    1500
+
+// ===================== TIEMPOS Y LÍMITES ======================
+#define WIFI_TIMEOUT_MS         15000UL
+#define WIFI_RECONNECT_DELAY_MS 5000UL
+#define HTTP_CONNECT_TIMEOUT_MS 4000
 #define HTTP_TIMEOUT_MS         8000
-#define PING_INTERVAL_MS        30000
-#define QR_COOLDOWN_MS          3000
-#define LED_FEEDBACK_MS         2000
-#define DEBOUNCE_MS             1500
+#define HEARTBEAT_INTERVAL_MS   30000UL
+#define QR_COOLDOWN_MS          2000UL
+#define FOCO_VERDE_MS           3000UL
+#define FOCO_ROJO_MS            2500UL
+#define FOCO_REBOTE_MS          1200UL
+#define DEBOUNCE_MS             3500UL  // >= IoT__AntiBounceSeconds (3 s)
+#define GM65_IDLE_FLUSH_MS      150UL
+#define MAX_QR_LEN              256     // [MaxLength(256)] en AccessRequest.CodigoQr
+
+// ===================== PANTALLA LCD 16x2 I2C (HW-61) ==========
+// Requiere librería: "LiquidCrystal I2C" (Frank de Brabander) en Arduino IDE.
+// Si no hay pantalla conectada, el ESP32 detecta su ausencia y sigue operando normal.
+#define LCD_SDA_PIN             21    // Pin D21 (lado derecho)
+#define LCD_SCL_PIN             22    // Pin D22 (lado derecho)
+#define LCD_COLS                16
+#define LCD_ROWS                2
+#define LCD_I2C_ADDR_OVERRIDE   0x00  // 0x00 = autodetectar (0x27, 0x3F o escaneo 0x20-0x3F)
+
+// ===================== TIPOS DE DATOS =========================
+// Declarados antes de los prototipos para compatibilidad con el preprocesador Arduino/PlatformIO.
+enum EstadoValidacion {
+  RESULTADO_CONCEDIDO,
+  RESULTADO_DENEGADO,
+  RESULTADO_REBOTE,
+  RESULTADO_ERROR_AUTH,
+  RESULTADO_RATE_LIMIT,
+  RESULTADO_ERROR_SERVIDOR
+};
+
+struct QrPayload {
+  String codigoQr;
+  String alumnoId;
+  bool tieneSegundaPasada;
+  bool segundaPasada;
+};
+
+struct ValidacionResultado {
+  EstadoValidacion estado;
+  int httpCode;
+  String mensaje;
+  String tipo;
+  String categoria;
+  String motivo;
+};
 
 // ===================== VARIABLES GLOBALES =====================
-String ultimoQrLeido = "";
-unsigned long ultimaLecturaMs = 0;
-unsigned long ultimoPingMs = 0;
-bool servidorOnline = false;
-String bufferSerial = "";
-unsigned long contadorEscaneos = 0;    // Total de QRs escaneados
-unsigned long contadorAccesos = 0;     // Accesos concedidos
-unsigned long contadorDenegados = 0;   // Accesos denegados
-unsigned long contadorErrores = 0;     // Errores de red/servidor
-
-// Cliente HTTPS seguro
+WiFiClient plainClient;
 WiFiClientSecure secureClient;
 
+String ultimoQrLeido = "";
+unsigned long ultimaLecturaMs = 0;
+unsigned long ultimoHeartbeatMs = 0;
+bool servidorOnline = false;
+
+String bufferSerial = "";
+unsigned long ultimoByteGM65Ms = 0;
+unsigned long ultimoReporteGM65 = 0;
+unsigned long bytesRecibidosGM65 = 0;
+unsigned long gm65BaudActivo = GM65_BAUD;
+
+unsigned long contadorEscaneos = 0;
+unsigned long contadorAccesos = 0;
+unsigned long contadorDenegados = 0;
+unsigned long contadorRebotes = 0;
+unsigned long contadorErrores = 0;
+
+bool indicadorActivo = false;
+unsigned long indicadorApagarEnMs = 0;
+
+#if LCD_ENABLED
+LiquidCrystal_I2C* lcd = nullptr;
+#endif
+bool lcdDisponible = false;
+uint8_t lcdDireccionI2c = 0x00;
+String lcdUltimaLinea1 = "";
+String lcdUltimaLinea2 = "";
+
 // ===================== PROTOTIPOS =============================
+bool esUrlHttps(const String& url);
+bool iniciarHttp(HTTPClient& http, const String& url);
+void agregarHeadersAuth(HTTPClient& http);
 void conectarWiFi();
-bool verificarServidor();
+bool verificarSaludServidor();
+bool enviarHeartbeatDispositivo();
+bool sincronizarEstadoServidor();
+bool esUuidValido(const String& s);
+QrPayload parsearCargaQr(const String& raw);
+ValidacionResultado validarQrEnServidor(const QrPayload& payload);
 String leerQrGM65();
-bool validarQrEnServidor(const String& codigoQr);
-void indicarAccesoConcedido();
-void indicarAccesoDenegado();
+void limpiarBufferGM65();
+void diagnosticarGM65();
+uint8_t detectarDireccionLcdI2c();
+void inicializarLcd();
+String sanitizarTextoLcd(const String& texto);
+String formatearLineaLcd(const String& texto, bool centrar);
+void mostrarLcd(const String& linea1, const String& linea2, bool centrar = true);
+void mostrarLcdEstadoReposo();
+int nivelIndicador(bool encender);
+void setIndicadoresVerdeRojo(bool verdeOn, bool rojoOn);
+void inicializarIndicadores();
+void aplicarEstadoReposo();
+void actualizarTemporizadorIndicadores();
+void activarRelevador();
+void indicarAccesoConcedido(const String& tipo, const String& categoria);
+void indicarReboteLector();
+void indicarAccesoDenegado(const String& motivo);
 void indicarError();
+void indicarErrorConMensaje(const String& linea1, const String& linea2);
 void beep(int duracionMs, int cantidad);
 void apagarIndicadores();
 String obtenerUptime();
-void diagnosticarGM65();
-
-// Control de monitoreo de bytes crudos del GM65
-unsigned long ultimoReporteGM65 = 0;
-unsigned long bytesRecibidosGM65 = 0;
 
 // =============================================================
 //                          SETUP
 // =============================================================
 void setup() {
   Serial.begin(115200);
-  delay(500);
+  delay(400);
 
   Serial.println();
-  Serial.println();
-  Serial.println("╔═══════════════════════════════════════════════════════════════╗");
-  Serial.println("║         ESP32 QR ACCESS CONTROL — Sistema de Accesos        ║");
-  Serial.println("║                Modulo Scanner: GM65 (UART)                  ║");
-  Serial.println("╚═══════════════════════════════════════════════════════════════╝");
-  Serial.println();
+  Serial.println("=================================================================");
+  Serial.println("      ESP32 QR ACCESS CONTROL v2 — Control+ IoT Backend          ");
+  Serial.println("               Scanner: GM65 (UART) | Target: EC2                ");
+  Serial.println("=================================================================");
 
-  // ─── Info del chip ───
-  Serial.println("┌─── INFORMACION DEL HARDWARE ─────────────────────────────────┐");
-  Serial.printf("│  Chip:          ESP32 Rev %d\n", ESP.getChipRevision());
-  Serial.printf("│  CPU Freq:      %d MHz\n", ESP.getCpuFreqMHz());
-  Serial.printf("│  Flash:         %d KB\n", ESP.getFlashChipSize() / 1024);
-  Serial.printf("│  RAM libre:     %d bytes\n", ESP.getFreeHeap());
-  Serial.printf("│  SDK:           %s\n", ESP.getSdkVersion());
-  Serial.println("└─────────────────────────────────────────────────────────────┘");
-  Serial.println();
+  Serial.println("\n--- INFORMACION DE HARDWARE ---");
+  Serial.printf("Chip:          ESP32 Rev %d | %d MHz\n", ESP.getChipRevision(), ESP.getCpuFreqMHz());
+  Serial.printf("Flash / Heap:  %d KB / %d bytes libres\n", ESP.getFlashChipSize() / 1024, ESP.getFreeHeap());
+  Serial.printf("GM65 UART2:    RX=%d, TX=%d, Baud=%lu\n", GM65_RX_PIN, GM65_TX_PIN, gm65BaudActivo);
 
-  // ─── Puertos Seriales y Baudrates ───
-  Serial.println("┌─── PUERTOS SERIALES / BAUDRATES ─────────────────────────────┐");
-  Serial.printf("│  Serial0 (USB/Monitor):   115200 baud  ← Estas leyendo aqui\n");
-  Serial.printf("│  Serial2 (GM65 Scanner):  %d baud\n", GM65_BAUD);
-  Serial.printf("│    ├─ ESP32 RX2 (←GM65):  GPIO %d\n", GM65_RX_PIN);
-  Serial.printf("│    ├─ ESP32 TX2 (→GM65):  GPIO %d\n", GM65_TX_PIN);
-  Serial.println("│    └─ Formato:           8N1 (8 data, No parity, 1 stop)");
-  Serial.println("└─────────────────────────────────────────────────────────────┘");
+  inicializarIndicadores();
+  inicializarLcd();
 
   // Inicializar Serial2 para GM65
   Serial2.begin(GM65_BAUD, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
-  Serial.println("[SERIAL2] ✔ Puerto GM65 inicializado OK");
-  Serial.println();
-
-  // ─── Diagnóstico GM65 ───
   diagnosticarGM65();
 
-  // ─── Pines de salida ───
-  Serial.println("┌─── PINES DE SALIDA (GPIO) ──────────────────────────────────┐");
-  Serial.printf("│  LED Verde   (Acceso OK):     GPIO %d\n", LED_VERDE);
-  Serial.printf("│  LED Rojo    (Denegado):      GPIO %d\n", LED_ROJO);
-  Serial.printf("│  LED Azul    (Estado WiFi):   GPIO %d\n", LED_ESTADO);
-  Serial.printf("│  Buzzer      (Audio):         GPIO %d\n", BUZZER_PIN);
-  Serial.println("└─────────────────────────────────────────────────────────────┘");
-
-  pinMode(LED_VERDE, OUTPUT);
-  pinMode(LED_ROJO, OUTPUT);
-  pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(LED_ESTADO, OUTPUT);
-  apagarIndicadores();
-  Serial.println("[GPIO] ✔ Todos los pines configurados como OUTPUT");
-  Serial.println();
-
-  // ─── Animación de inicio ───
-  Serial.println("[BOOT] Ejecutando test de LEDs...");
-  for (int i = 0; i < 3; i++) {
-    digitalWrite(LED_VERDE, HIGH);
-    Serial.printf("[BOOT]   LED Verde ON  (GPIO %d)\n", LED_VERDE);
-    delay(100);
-    digitalWrite(LED_VERDE, LOW);
-    digitalWrite(LED_ROJO, HIGH);
-    Serial.printf("[BOOT]   LED Rojo ON   (GPIO %d)\n", LED_ROJO);
-    delay(100);
-    digitalWrite(LED_ROJO, LOW);
-    digitalWrite(LED_ESTADO, HIGH);
-    Serial.printf("[BOOT]   LED Azul ON   (GPIO %d)\n", LED_ESTADO);
-    delay(100);
-    digitalWrite(LED_ESTADO, LOW);
-  }
-  Serial.println("[BOOT] ✔ Test de LEDs completado");
-  Serial.println();
-
-  // ─── HTTPS ───
+  // Cliente HTTPS listo por si se cambia SERVER_URL a https:// con dominio/TLS
   secureClient.setInsecure();
-  Serial.println("[HTTPS] ✔ Cliente WiFiClientSecure configurado (sin verificacion cert)");
-  Serial.println();
 
-  // ─── Config de red ───
-  Serial.println("┌─── CONFIGURACION DE RED ─────────────────────────────────────┐");
-  Serial.printf("│  SSID:          %s\n", WIFI_SSID);
-  Serial.println("│  Password:      ********");
-  Serial.printf("│  Servidor:      %s\n", SERVER_URL);
-  Serial.printf("│  EP Ping:       %s%s\n", SERVER_URL, ENDPOINT_PING);
-  Serial.printf("│  EP Validar:    %s%s\n", SERVER_URL, ENDPOINT_VALIDAR);
-  Serial.printf("│  Zona ID:       %s\n", ZONE_ID);
-  Serial.println("│  Protocolo:     HTTPS (TLS)");
-  Serial.println("└─────────────────────────────────────────────────────────────┘");
-  Serial.println();
+  Serial.println("\n--- CONFIGURACION DE RED Y BACKEND ---");
+  Serial.printf("WiFi SSID:     %s\n", WIFI_SSID);
+  Serial.printf("Server URL:    %s (%s)\n", SERVER_URL, esUrlHttps(SERVER_URL) ? "HTTPS" : "HTTP");
+  Serial.printf("Dispositivo:   %s\n", strlen(DEVICE_CODE) > 0 ? DEVICE_CODE : "(no configurado)");
+  Serial.printf("Zona ID:       %s\n", ZONE_ID);
 
-  // ─── Conectar WiFi ───
+  mostrarLcd("CONTROL+ IOT", "CONECTANDO WIFI");
   conectarWiFi();
 
-  // ─── Verificar servidor ───
-  Serial.println();
-  Serial.println("[SERVIDOR] Verificando backend en Azure...");
-  Serial.printf("[SERVIDOR] GET %s%s\n", SERVER_URL, ENDPOINT_PING);
-  if (verificarServidor()) {
-    servidorOnline = true;
-    Serial.println("[SERVIDOR] ✔ Backend ONLINE — Conexion exitosa con Azure");
+  Serial.println("\n[SERVIDOR] Sincronizando estado inicial con iot-api...");
+  mostrarLcd("CONTROL+ IOT", "CONECTANDO API");
+  servidorOnline = sincronizarEstadoServidor();
+  ultimoHeartbeatMs = millis();
+
+  if (servidorOnline) {
+    digitalWrite(LED_ESTADO, HIGH);
     beep(100, 2);
   } else {
-    servidorOnline = false;
-    Serial.println("[SERVIDOR] ✘ Backend OFFLINE — No se pudo contactar");
-    Serial.println("[SERVIDOR]   Verifica que el App Service este corriendo en Azure");
-    indicarError();
+    digitalWrite(LED_ESTADO, LOW);
+    indicarErrorConMensaje("SIN CONEXION", "SERVIDOR OFFLINE");
   }
 
-  // ─── Tiempos ───
-  Serial.println();
-  Serial.println("┌─── TIEMPOS CONFIGURADOS ─────────────────────────────────────┐");
-  Serial.printf("│  Timeout WiFi:         %5d ms  (%d seg)\n", WIFI_TIMEOUT_MS, WIFI_TIMEOUT_MS/1000);
-  Serial.printf("│  Timeout HTTP:         %5d ms  (%d seg)\n", HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS/1000);
-  Serial.printf("│  Ping al servidor:     %5d ms  (%d seg)\n", PING_INTERVAL_MS, PING_INTERVAL_MS/1000);
-  Serial.printf("│  Cooldown entre QR:    %5d ms  (%d seg)\n", QR_COOLDOWN_MS, QR_COOLDOWN_MS/1000);
-  Serial.printf("│  Debounce duplicados:  %5d ms\n", DEBOUNCE_MS);
-  Serial.printf("│  Feedback LEDs:        %5d ms  (%d seg)\n", LED_FEEDBACK_MS, LED_FEEDBACK_MS/1000);
-  Serial.println("└─────────────────────────────────────────────────────────────┘");
+  limpiarBufferGM65();
+  aplicarEstadoReposo();
 
-  Serial.println();
-  Serial.printf("[MEMORIA] RAM libre despues del setup: %d bytes\n", ESP.getFreeHeap());
-  Serial.println();
-  Serial.println("╔═══════════════════════════════════════════════════════════════╗");
-  Serial.println("║   ✔ SISTEMA LISTO — Esperando codigos QR...                 ║");
-  Serial.println("║   Acerque un codigo QR al modulo GM65 para escanear         ║");
-  Serial.println("║   Serial Monitor: 115200 baud | GM65: 9600 baud            ║");
-  Serial.println("╚═══════════════════════════════════════════════════════════════╝");
-  Serial.println();
+  Serial.println("\n=================================================================");
+  Serial.println("  SISTEMA LISTO — Esperando códigos QR (USR_ / VIS_ / CLS_)");
+  Serial.println("=================================================================\n");
 }
 
 // =============================================================
 //                        LOOP PRINCIPAL
 // =============================================================
 void loop() {
-  // --- 1. Verificar WiFi ---
+  // 0. Actualizar temporizador no-bloqueante de focos / LEDs Verde y Rojo
+  actualizarTemporizadorIndicadores();
+
+  // 1. Mantener conectividad WiFi
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println();
-    Serial.println("[WIFI] ⚠ Conexion perdida!");
-    Serial.printf("[WIFI]   Estado WiFi: %d\n", WiFi.status());
-    Serial.println("[WIFI]   Intentando reconectar...");
+    Serial.println("\n[WIFI] Conexión perdida. Intentando reconectar...");
     digitalWrite(LED_ESTADO, LOW);
+    servidorOnline = false;
+    mostrarLcd("SIN WIFI", "RECONECTANDO...");
     conectarWiFi();
-  }
-
-  // --- 2. Ping periódico al servidor ---
-  if (millis() - ultimoPingMs > PING_INTERVAL_MS) {
-    Serial.printf("[PING] Verificacion periodica (cada %d seg)...\n", PING_INTERVAL_MS/1000);
-    servidorOnline = verificarServidor();
-    ultimoPingMs = millis();
-
-    if (servidorOnline) {
-      digitalWrite(LED_ESTADO, HIGH);
-    } else {
-      digitalWrite(LED_ESTADO, LOW);
-      contadorErrores++;
-      Serial.println("[PING] ✘ Servidor no responde");
-      Serial.printf("[PING]   Errores acumulados: %lu\n", contadorErrores);
+    servidorOnline = sincronizarEstadoServidor();
+    ultimoHeartbeatMs = millis();
+    digitalWrite(LED_ESTADO, servidorOnline ? HIGH : LOW);
+    if (!indicadorActivo) {
+      mostrarLcdEstadoReposo();
     }
   }
 
-  // --- 3. Monitoreo de datos crudos del GM65 ---
-  // Reportar cada 10 seg si se están recibiendo bytes o no
-  if (millis() - ultimoReporteGM65 > 10000) {
-    ultimoReporteGM65 = millis();
-    int bytesDisponibles = Serial2.available();
-    if (bytesDisponibles > 0) {
-      Serial.printf("[GM65] 📡 Hay %d bytes esperando en Serial2\n", bytesDisponibles);
-    } else if (bytesRecibidosGM65 == 0) {
-      Serial.printf("[GM65] ⚠ Sin datos del GM65 aun. Uptime: %s\n", obtenerUptime().c_str());
-      Serial.println("[GM65]   Verifica: 1) Cableado TX/RX  2) Alimentacion 5V  3) Baudrate");
-    }
-  }
-
-  // --- 4. Leer QR del GM65 ---
-  String qrLeido = leerQrGM65();
-
-  if (qrLeido.length() > 0) {
-    // Debounce
-    if (qrLeido == ultimoQrLeido && (millis() - ultimaLecturaMs < DEBOUNCE_MS)) {
-      Serial.println("[GM65] ⚠ QR duplicado detectado (debounce), ignorando...");
-      return;
-    }
-
-    ultimoQrLeido = qrLeido;
-    ultimaLecturaMs = millis();
-    contadorEscaneos++;
-
-    Serial.println();
-    Serial.println("╔═══════════════════════════════════════════════════════════════╗");
-    Serial.println("║                    QR ESCANEADO                             ║");
-    Serial.println("╚═══════════════════════════════════════════════════════════════╝");
-    Serial.printf("[GM65] Codigo leido:    %s\n", qrLeido.c_str());
-    Serial.printf("[GM65] Longitud:        %d caracteres\n", qrLeido.length());
-    Serial.printf("[GM65] Escaneo #:       %lu\n", contadorEscaneos);
-    Serial.printf("[GM65] Recibido por:    Serial2 (UART) a %d baud\n", GM65_BAUD);
-    Serial.printf("[GM65] Uptime:          %s\n", obtenerUptime().c_str());
-    Serial.printf("[WIFI] Estado:          %s (RSSI: %d dBm)\n",
-                  WiFi.status() == WL_CONNECTED ? "Conectado" : "Desconectado",
-                  WiFi.RSSI());
-    Serial.printf("[WIFI] IP local:        %s\n", WiFi.localIP().toString().c_str());
-    Serial.printf("[MEMORIA] RAM libre:    %d bytes\n", ESP.getFreeHeap());
-    Serial.println("─────────────────────────────────────────────────────────────");
-
-    // Verificar servidor
+  // 2. Salud + Heartbeat periódico cada 30s
+  if (millis() - ultimoHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
+    ultimoHeartbeatMs = millis();
+    bool estabaOnline = servidorOnline;
+    servidorOnline = sincronizarEstadoServidor();
+    digitalWrite(LED_ESTADO, servidorOnline ? HIGH : LOW);
     if (!servidorOnline) {
       contadorErrores++;
-      Serial.println("[ERROR] ✘ Servidor OFFLINE — No se puede validar el QR");
-      Serial.printf("[ERROR]   URL servidor: %s\n", SERVER_URL);
-      Serial.printf("[ERROR]   Errores acumulados: %lu\n", contadorErrores);
-      Serial.println("[ERROR]   Accion: Reintentando ping...");
-      servidorOnline = verificarServidor();
-      if (!servidorOnline) {
-        indicarError();
-        Serial.println("[ERROR]   Servidor sigue offline. QR no procesado.");
-        return;
-      }
-      Serial.println("[ERROR]   ✔ Servidor recuperado! Continuando...");
     }
+    if (!indicadorActivo && servidorOnline != estabaOnline) {
+      mostrarLcdEstadoReposo();
+    }
+  }
 
-    // --- 4. Validar QR en el servidor ---
-    Serial.println("[HTTP] Enviando QR al backend para validacion...");
-    unsigned long inicioHttp = millis();
-    bool accesoConcedido = validarQrEnServidor(qrLeido);
-    unsigned long tiempoHttp = millis() - inicioHttp;
+  // 3. Monitoreo pasivo del puerto GM65 si no ha llegado nada todavía
+  if (millis() - ultimoReporteGM65 >= 15000UL) {
+    ultimoReporteGM65 = millis();
+    if (bytesRecibidosGM65 == 0) {
+      Serial.printf("[GM65] Esperando lecturas... (Uptime: %s, Baud: %lu)\n",
+                    obtenerUptime().c_str(), gm65BaudActivo);
+    }
+  }
 
-    Serial.printf("[HTTP] Tiempo de respuesta: %lu ms\n", tiempoHttp);
-    Serial.println("─────────────────────────────────────────────────────────────");
+  // 4. Cooldown no-bloqueante entre escaneos y lectura del scanner GM65
+  if (ultimaLecturaMs > 0 && (millis() - ultimaLecturaMs < QR_COOLDOWN_MS)) {
+    limpiarBufferGM65();
+    return;
+  }
 
-    if (accesoConcedido) {
+  String qrCrudo = leerQrGM65();
+  if (qrCrudo.length() == 0) {
+    return;
+  }
+
+  QrPayload payload = parsearCargaQr(qrCrudo);
+  if (payload.codigoQr.length() == 0) {
+    Serial.println("[GM65] Lectura vacía tras sanitizar, ignorando.");
+    return;
+  }
+
+  // Debounce local (>= AntiBounceSeconds del servidor)
+  if (payload.codigoQr == ultimoQrLeido && (millis() - ultimaLecturaMs < DEBOUNCE_MS)) {
+    Serial.println("[GM65] QR duplicado en ventana anti-rebote local, ignorando.");
+    return;
+  }
+
+  ultimoQrLeido = payload.codigoQr;
+  contadorEscaneos++;
+
+  Serial.println("\n-----------------------------------------------------------------");
+  Serial.printf("[QR #%lu] Código: %s (%d chars) | Heap: %d bytes\n",
+                contadorEscaneos, payload.codigoQr.c_str(), payload.codigoQr.length(), ESP.getFreeHeap());
+  if (payload.alumnoId.length() > 0) {
+    Serial.printf("[QR] AlumnoId incluido: %s\n", payload.alumnoId.c_str());
+  }
+
+  if (!servidorOnline) {
+    Serial.println("[SERVIDOR] Estaba offline, reintentando /health antes de validar...");
+    mostrarLcd("VERIFICANDO RED", "ESPERE POR FAVOR");
+    servidorOnline = verificarSaludServidor();
+    digitalWrite(LED_ESTADO, servidorOnline ? HIGH : LOW);
+    if (!servidorOnline) {
+      contadorErrores++;
+      indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
+      limpiarBufferGM65();
+      ultimaLecturaMs = millis();
+      return;
+    }
+  }
+
+  mostrarLcd("VALIDANDO QR...", "ESPERE POR FAVOR");
+  unsigned long inicioHttp = millis();
+  ValidacionResultado res = validarQrEnServidor(payload);
+  unsigned long tiempoHttp = millis() - inicioHttp;
+  Serial.printf("[HTTP] Latencia: %lu ms | Status HTTP: %d\n", tiempoHttp, res.httpCode);
+
+  switch (res.estado) {
+    case RESULTADO_CONCEDIDO:
       contadorAccesos++;
-      indicarAccesoConcedido();
-    } else {
+      indicarAccesoConcedido(res.tipo, res.categoria);
+      break;
+
+    case RESULTADO_REBOTE:
+      contadorRebotes++;
+      indicarReboteLector();
+      break;
+
+    case RESULTADO_DENEGADO:
       contadorDenegados++;
-      indicarAccesoDenegado();
-    }
+      indicarAccesoDenegado(res.motivo);
+      break;
 
-    // Resumen de estadísticas
-    Serial.println();
-    Serial.println("┌─── ESTADISTICAS DE SESION ──────────────────────────────────┐");
-    Serial.printf("│  Total escaneos:     %lu\n", contadorEscaneos);
-    Serial.printf("│  Accesos OK:         %lu\n", contadorAccesos);
-    Serial.printf("│  Accesos denegados:  %lu\n", contadorDenegados);
-    Serial.printf("│  Errores red:        %lu\n", contadorErrores);
-    Serial.printf("│  Uptime:             %s\n", obtenerUptime().c_str());
-    Serial.println("└─────────────────────────────────────────────────────────────┘");
+    case RESULTADO_ERROR_AUTH:
+      contadorErrores++;
+      Serial.println("[AUTH] CRITICO: Revisa API_KEY o DEVICE_CODE / X-Device-Code.");
+      indicarErrorConMensaje("ERROR DE AUTH", "REVISAR API KEY");
+      break;
 
-    // Cooldown
-    delay(QR_COOLDOWN_MS);
-    apagarIndicadores();
-    Serial.println();
-    Serial.println("[SISTEMA] ✔ Listo para siguiente lectura. Esperando QR...");
-    Serial.println();
+    case RESULTADO_RATE_LIMIT:
+      contadorErrores++;
+      Serial.println("[RATE_LIMIT] Límite de 120 req/min alcanzado en iot-api.");
+      indicarErrorConMensaje("LIMITE EXCEDIDO", "ESPERE 1 MINUTO");
+      break;
+
+    case RESULTADO_ERROR_SERVIDOR:
+    default:
+      contadorErrores++;
+      if (res.httpCode < 0 || res.httpCode >= 500) {
+        servidorOnline = false;
+        digitalWrite(LED_ESTADO, LOW);
+      }
+      indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
+      break;
+  }
+
+  Serial.printf("[STATS] Escaneos=%lu | OK=%lu | Denegados=%lu | Rebotes=%lu | Errores=%lu | Uptime=%s\n",
+                contadorEscaneos, contadorAccesos, contadorDenegados, contadorRebotes,
+                contadorErrores, obtenerUptime().c_str());
+  Serial.println("-----------------------------------------------------------------");
+
+  // Vaciado del buffer RX; el temporizador en loop() apaga el foco/LED tras FOCO_VERDE_MS / FOCO_ROJO_MS
+  limpiarBufferGM65();
+  ultimaLecturaMs = millis();
+  Serial.println("[SISTEMA] Listo para el siguiente QR.\n");
+}
+
+// =============================================================
+//                  TRANSPORTE HTTP / HTTPS
+// =============================================================
+bool esUrlHttps(const String& url) {
+  String lower = url;
+  lower.toLowerCase();
+  return lower.startsWith("https://");
+}
+
+bool iniciarHttp(HTTPClient& http, const String& url) {
+  http.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
+  http.setTimeout(HTTP_TIMEOUT_MS);
+  if (esUrlHttps(url)) {
+    return http.begin(secureClient, url);
+  }
+  return http.begin(plainClient, url);
+}
+
+void agregarHeadersAuth(HTTPClient& http) {
+  http.addHeader("X-Api-Key", API_KEY);
+  if (SEND_DEVICE_AUTH_HEADER && strlen(DEVICE_CODE) > 0) {
+    http.addHeader("X-Device-Code", DEVICE_CODE);
   }
 }
 
@@ -353,12 +450,11 @@ void loop() {
 //                    CONEXIÓN WiFi
 // =============================================================
 void conectarWiFi() {
-  Serial.println("[WIFI] ────────────────────────────────────────────");
-  Serial.printf("[WIFI] Conectando a: '%s'\n", WIFI_SSID);
-  Serial.println("[WIFI] Modo: STA (Station)");
-  Serial.println("[WIFI] Esperando conexion...");
+  Serial.printf("[WIFI] Conectando a '%s'...\n", WIFI_SSID);
 
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   unsigned long inicioMs = millis();
@@ -368,77 +464,305 @@ void conectarWiFi() {
     digitalWrite(LED_ESTADO, !digitalRead(LED_ESTADO));
     delay(500);
     intentos++;
-    Serial.printf("[WIFI]   Intento %d... (estado: %d)\n", intentos, WiFi.status());
 
     if (millis() - inicioMs > WIFI_TIMEOUT_MS) {
-      Serial.println("[WIFI] ✘ Timeout alcanzado!");
-      Serial.printf("[WIFI]   Tiempo: %lu ms | Intentos: %d\n", millis() - inicioMs, intentos);
-      Serial.printf("[WIFI]   Reintentando en %d seg...\n", WIFI_RECONNECT_DELAY_MS/1000);
+      Serial.printf("[WIFI] Timeout (%d intentos). Reintentando en %lu s...\n",
+                    intentos, WIFI_RECONNECT_DELAY_MS / 1000UL);
       digitalWrite(LED_ESTADO, LOW);
-      WiFi.disconnect();
+      WiFi.disconnect(false);
       delay(WIFI_RECONNECT_DELAY_MS);
-
       WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
       inicioMs = millis();
       intentos = 0;
     }
   }
 
-  unsigned long tiempoConexion = millis() - inicioMs;
-  Serial.println("[WIFI] ────────────────────────────────────────────");
-  Serial.println("[WIFI] ✔ CONECTADO EXITOSAMENTE!");
-  Serial.printf("[WIFI]   SSID:            %s\n", WiFi.SSID().c_str());
-  Serial.printf("[WIFI]   IP local:        %s\n", WiFi.localIP().toString().c_str());
-  Serial.printf("[WIFI]   Gateway:         %s\n", WiFi.gatewayIP().toString().c_str());
-  Serial.printf("[WIFI]   DNS:             %s\n", WiFi.dnsIP().toString().c_str());
-  Serial.printf("[WIFI]   MAC:             %s\n", WiFi.macAddress().c_str());
-  Serial.printf("[WIFI]   RSSI:            %d dBm", WiFi.RSSI());
-  // Indicador de calidad de señal
-  int rssi = WiFi.RSSI();
-  if (rssi > -50)       Serial.println(" (Excelente)");
-  else if (rssi > -60)  Serial.println(" (Buena)");
-  else if (rssi > -70)  Serial.println(" (Regular)");
-  else                   Serial.println(" (Debil!)");
-  Serial.printf("[WIFI]   Canal:           %d\n", WiFi.channel());
-  Serial.printf("[WIFI]   Tiempo conexion: %lu ms\n", tiempoConexion);
-  Serial.println("[WIFI] ────────────────────────────────────────────");
-
+  Serial.printf("[WIFI] Conectado | IP: %s | RSSI: %d dBm\n",
+                WiFi.localIP().toString().c_str(), WiFi.RSSI());
   digitalWrite(LED_ESTADO, HIGH);
 }
 
 // =============================================================
-//                 VERIFICAR SERVIDOR (PING)
+//         SALUD (/health + /api/Ping) Y HEARTBEAT
 // =============================================================
-bool verificarServidor() {
+bool verificarSaludServidor() {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("[PING] ✘ Sin WiFi, no se puede hacer ping");
     return false;
   }
 
   HTTPClient http;
-  String url = String(SERVER_URL) + ENDPOINT_PING;
+  String healthUrl = String(SERVER_URL) + ENDPOINT_HEALTH;
 
-  Serial.printf("[PING] GET %s\n", url.c_str());
-  http.begin(secureClient, url);
-  http.setTimeout(HTTP_TIMEOUT_MS);
+  if (!iniciarHttp(http, healthUrl)) {
+    Serial.printf("[HEALTH] No se pudo inicializar cliente HTTP para %s\n", healthUrl.c_str());
+    return false;
+  }
 
-  unsigned long inicioPing = millis();
   int httpCode = http.GET();
-  unsigned long tiempoPing = millis() - inicioPing;
-
   if (httpCode == 200) {
-    String respuesta = http.getString();
-    Serial.printf("[PING] ✔ HTTP %d — %s (%lu ms)\n", httpCode, respuesta.c_str(), tiempoPing);
+    String body = http.getString();
     http.end();
+    Serial.printf("[HEALTH] OK (HTTP 200): %s\n", body.c_str());
     return true;
   }
 
-  Serial.printf("[PING] ✘ HTTP %d (%lu ms)\n", httpCode, tiempoPing);
-  if (httpCode < 0) {
-    Serial.printf("[PING]   Error: %s\n", http.errorToString(httpCode).c_str());
-  }
+  String body = httpCode > 0 ? http.getString() : http.errorToString(httpCode);
   http.end();
+  Serial.printf("[HEALTH] Fallo (HTTP %d): %s\n", httpCode, body.c_str());
+
+  // Diagnóstico secundario con /api/Ping (no toca PostgreSQL)
+  HTTPClient pingHttp;
+  String pingUrl = String(SERVER_URL) + ENDPOINT_PING;
+  if (iniciarHttp(pingHttp, pingUrl)) {
+    int pingCode = pingHttp.GET();
+    String pingBody = pingCode > 0 ? pingHttp.getString() : pingHttp.errorToString(pingCode);
+    pingHttp.end();
+    if (pingCode == 200) {
+      Serial.printf("[PING] iot-api responde (HTTP 200: %s), pero /health falló -> revisar conexión a PostgreSQL.\n",
+                    pingBody.c_str());
+    } else {
+      Serial.printf("[PING] iot-api inaccesible (HTTP %d: %s).\n", pingCode, pingBody.c_str());
+    }
+  }
+
   return false;
+}
+
+bool enviarHeartbeatDispositivo() {
+  if (WiFi.status() != WL_CONNECTED || strlen(DEVICE_CODE) == 0) {
+    return true;
+  }
+
+  HTTPClient http;
+  String url = String(SERVER_URL) + ENDPOINT_HEARTBEAT;
+  if (!iniciarHttp(http, url)) {
+    return false;
+  }
+
+  http.addHeader("Content-Type", "application/json");
+  agregarHeadersAuth(http);
+
+  JsonDocument doc;
+  doc["codigoDispositivo"] = DEVICE_CODE;
+
+  String body;
+  serializeJson(doc, body);
+
+  int httpCode = http.POST(body);
+  String resp = httpCode > 0 ? http.getString() : http.errorToString(httpCode);
+  http.end();
+
+  if (httpCode == 200) {
+    Serial.printf("[HEARTBEAT] OK (%s): %s\n", DEVICE_CODE, resp.c_str());
+    return true;
+  }
+  if (httpCode == 404) {
+    Serial.printf("[HEARTBEAT] AVISO (HTTP 404): '%s' no existe o está inactivo en public.dispositivos_iot.\n",
+                  DEVICE_CODE);
+    return true;  // El servidor sigue operativo aunque el lector no esté dado de alta aún
+  }
+  if (httpCode == 401 || httpCode == 403) {
+    Serial.printf("[HEARTBEAT] ERROR AUTH (HTTP %d): %s\n", httpCode, resp.c_str());
+    return false;
+  }
+
+  Serial.printf("[HEARTBEAT] Error HTTP %d: %s\n", httpCode, resp.c_str());
+  return false;
+}
+
+bool sincronizarEstadoServidor() {
+  if (!verificarSaludServidor()) {
+    return false;
+  }
+  if (strlen(DEVICE_CODE) > 0) {
+    return enviarHeartbeatDispositivo();
+  }
+  return true;
+}
+
+// =============================================================
+//                PARSEO DE PAYLOAD QR
+// =============================================================
+bool esUuidValido(const String& s) {
+  if (s.length() != 36) {
+    return false;
+  }
+  for (int i = 0; i < 36; i++) {
+    char c = s.charAt(i);
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (c != '-') return false;
+    } else if (!isxdigit(static_cast<unsigned char>(c))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+QrPayload parsearCargaQr(const String& raw) {
+  QrPayload out;
+  out.codigoQr = "";
+  out.alumnoId = "";
+  out.tieneSegundaPasada = false;
+  out.segundaPasada = false;
+
+  String clean = raw;
+  clean.trim();
+  if (clean.length() == 0) {
+    return out;
+  }
+
+  // Formato JSON opcional: {"codigoQr":"CLS_...","alumnoId":"<uuid>","segundaPasada":true}
+  if (clean.startsWith("{") && clean.endsWith("}")) {
+    JsonDocument qrDoc;
+    DeserializationError err = deserializeJson(qrDoc, clean);
+    if (!err && qrDoc.is<JsonObject>()) {
+      const char* codigo = qrDoc["codigoQr"] | (qrDoc["codigo"] | "");
+      if (strlen(codigo) > 0) {
+        out.codigoQr = String(codigo);
+        out.codigoQr.trim();
+
+        const char* aid = qrDoc["alumnoId"] | "";
+        String aidStr(aid);
+        aidStr.trim();
+        if (esUuidValido(aidStr)) {
+          out.alumnoId = aidStr;
+        }
+
+        if (!qrDoc["segundaPasada"].isNull()) {
+          out.tieneSegundaPasada = true;
+          out.segundaPasada = qrDoc["segundaPasada"] | false;
+        }
+        return out;
+      }
+    }
+  }
+
+  // Formato pipe opcional: TOKEN|<uuid>[|2]
+  int p1 = clean.indexOf('|');
+  if (p1 > 0) {
+    String token = clean.substring(0, p1);
+    token.trim();
+    int p2 = clean.indexOf('|', p1 + 1);
+    String parteAlumno = p2 > 0 ? clean.substring(p1 + 1, p2) : clean.substring(p1 + 1);
+    parteAlumno.trim();
+
+    if (token.length() > 0 && esUuidValido(parteAlumno)) {
+      out.codigoQr = token;
+      out.alumnoId = parteAlumno;
+      if (p2 > 0) {
+        String flag = clean.substring(p2 + 1);
+        flag.trim();
+        flag.toLowerCase();
+        if (flag == "2" || flag == "true" || flag == "segunda") {
+          out.tieneSegundaPasada = true;
+          out.segundaPasada = true;
+        }
+      }
+      return out;
+    }
+  }
+
+  // Formato estándar: token plano (USR_..., VIS_..., CLS_...)
+  if (clean.length() > MAX_QR_LEN) {
+    clean = clean.substring(0, MAX_QR_LEN);
+  }
+  out.codigoQr = clean;
+  return out;
+}
+
+// =============================================================
+//           VALIDACIÓN EN POST /api/accesos/validar
+// =============================================================
+ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
+  ValidacionResultado res;
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  res.httpCode = 0;
+  res.mensaje = "Sin respuesta";
+  res.tipo = "";
+  res.categoria = "";
+  res.motivo = "";
+
+  if (WiFi.status() != WL_CONNECTED) {
+    res.mensaje = "Sin conexión WiFi";
+    return res;
+  }
+
+  HTTPClient http;
+  String url = String(SERVER_URL) + ENDPOINT_VALIDAR;
+  if (!iniciarHttp(http, url)) {
+    res.mensaje = "No se pudo abrir conexión HTTP";
+    return res;
+  }
+
+  http.addHeader("Content-Type", "application/json");
+  agregarHeadersAuth(http);
+
+  // Construir AccessRequest respetando tipos C# (.NET 10 System.Text.Json)
+  JsonDocument doc;
+  doc["codigoQr"] = payload.codigoQr;
+  if (strlen(ZONE_ID) > 0) {
+    doc["zoneId"] = ZONE_ID;
+  }
+  if (strlen(DEVICE_CODE) > 0) {
+    doc["dispositivoCodigo"] = DEVICE_CODE;
+  }
+  if (payload.alumnoId.length() > 0 && esUuidValido(payload.alumnoId)) {
+    doc["alumnoId"] = payload.alumnoId;
+  }
+  bool segundaPasada = payload.tieneSegundaPasada ? payload.segundaPasada : SEGUNDA_PASADA_DEFAULT;
+  if (segundaPasada) {
+    doc["segundaPasada"] = true;
+  }
+
+  String jsonBody;
+  serializeJson(doc, jsonBody);
+
+  Serial.printf("[HTTP] POST %s\n", url.c_str());
+  Serial.printf("[HTTP] Body: %s\n", jsonBody.c_str());
+
+  res.httpCode = http.POST(jsonBody);
+  if (res.httpCode <= 0) {
+    res.mensaje = http.errorToString(res.httpCode);
+    Serial.printf("[HTTP] Error de red (%d): %s\n", res.httpCode, res.mensaje.c_str());
+    http.end();
+    return res;
+  }
+
+  String respuesta = http.getString();
+  http.end();
+  Serial.printf("[HTTP] Respuesta (%d): %s\n", res.httpCode, respuesta.c_str());
+
+  JsonDocument respDoc;
+  DeserializationError err = deserializeJson(respDoc, respuesta);
+  if (!err && respDoc.is<JsonObject>()) {
+    res.mensaje   = String(respDoc["message"] | "Sin mensaje");
+    res.tipo      = String(respDoc["tipo"] | "");
+    res.categoria = String(respDoc["categoria"] | "");
+    res.motivo    = String(respDoc["motivo"] | "");
+  }
+
+  if (res.httpCode == 200 && (respDoc["success"] | false)) {
+    res.estado = RESULTADO_CONCEDIDO;
+    return res;
+  }
+
+  if (res.httpCode == 400) {
+    res.estado = (res.motivo == "rebote_lector") ? RESULTADO_REBOTE : RESULTADO_DENEGADO;
+    return res;
+  }
+
+  if (res.httpCode == 401 || res.httpCode == 403) {
+    res.estado = RESULTADO_ERROR_AUTH;
+    return res;
+  }
+
+  if (res.httpCode == 429) {
+    res.estado = RESULTADO_RATE_LIMIT;
+    return res;
+  }
+
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  return res;
 }
 
 // =============================================================
@@ -446,157 +770,413 @@ bool verificarServidor() {
 // =============================================================
 String leerQrGM65() {
   while (Serial2.available()) {
-    char c = Serial2.read();
+    uint8_t rawByte = static_cast<uint8_t>(Serial2.read());
     bytesRecibidosGM65++;
+    ultimoByteGM65Ms = millis();
 
-    // Mostrar cada byte crudo recibido (solo los primeros 200 bytes para no saturar)
-    if (bytesRecibidosGM65 <= 200) {
-      if (c >= 32 && c <= 126) {
-        Serial.printf("[GM65 RAW] Byte #%lu: 0x%02X '%c'\n", bytesRecibidosGM65, (uint8_t)c, c);
-      } else {
-        Serial.printf("[GM65 RAW] Byte #%lu: 0x%02X (control)\n", bytesRecibidosGM65, (uint8_t)c);
-      }
-    }
-
-    if (c == '\n' || c == '\r') {
+    if (rawByte == '\n' || rawByte == '\r') {
       if (bufferSerial.length() > 0) {
         String resultado = bufferSerial;
         resultado.trim();
         bufferSerial = "";
-        Serial.printf("[GM65] ✔ Linea completa recibida (%d chars, %lu bytes totales)\n",
-                      resultado.length(), bytesRecibidosGM65);
         return resultado;
       }
-    } else {
-      bufferSerial += c;
+      continue;
+    }
 
-      if (bufferSerial.length() > 512) {
-        Serial.println("[GM65] ⚠ Buffer overflow (>512 bytes), limpiando...");
-        bufferSerial = "";
+    // Conservar solo ASCII imprimible (descarta tramas binarias ACK / control del GM65)
+    if (rawByte >= 0x20 && rawByte <= 0x7E) {
+      if (bufferSerial.length() < MAX_QR_LEN) {
+        bufferSerial += static_cast<char>(rawByte);
+      } else {
+        Serial.println("[GM65] QR excede MAX_QR_LEN (256), truncando exceso...");
       }
     }
+  }
+
+  // Fallback por si el GM65 no tiene configurado sufijo CR/LF
+  if (bufferSerial.length() > 0 && (millis() - ultimoByteGM65Ms > GM65_IDLE_FLUSH_MS)) {
+    String resultado = bufferSerial;
+    resultado.trim();
+    bufferSerial = "";
+    return resultado;
   }
 
   return "";
 }
 
+void limpiarBufferGM65() {
+  while (Serial2.available()) {
+    Serial2.read();
+  }
+  bufferSerial = "";
+}
+
 // =============================================================
-//             VALIDAR QR EN EL SERVIDOR (.NET)
+//              PANTALLA LCD 16x2 I2C (HW-61)
 // =============================================================
-bool validarQrEnServidor(const String& codigoQr) {
+uint8_t detectarDireccionLcdI2c() {
+#if LCD_ENABLED
+  if (LCD_I2C_ADDR_OVERRIDE != 0x00) {
+    Wire.beginTransmission(LCD_I2C_ADDR_OVERRIDE);
+    if (Wire.endTransmission() == 0) {
+      return LCD_I2C_ADDR_OVERRIDE;
+    }
+    return 0x00;
+  }
+
+  const uint8_t candidatas[] = {0x27, 0x3F};
+  for (uint8_t i = 0; i < sizeof(candidatas); i++) {
+    Wire.beginTransmission(candidatas[i]);
+    if (Wire.endTransmission() == 0) {
+      return candidatas[i];
+    }
+  }
+
+  for (uint8_t addr = 0x20; addr <= 0x3F; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      return addr;
+    }
+  }
+#endif
+  return 0x00;
+}
+
+void inicializarLcd() {
+#if LCD_ENABLED
+  Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
+  lcdDireccionI2c = detectarDireccionLcdI2c();
+
+  if (lcdDireccionI2c == 0x00) {
+    lcdDisponible = false;
+    Serial.println("[LCD] No se detectó pantalla I2C (SDA=D21, SCL=D22); operando solo con indicadores.");
+    return;
+  }
+
+  if (lcd == nullptr) {
+    lcd = new LiquidCrystal_I2C(lcdDireccionI2c, LCD_COLS, LCD_ROWS);
+  }
+  lcd->init();
+  lcd->backlight();
+
+  // Caracteres personalizados en slots 1 y 2 (nunca usar slot 0 en Arduino String)
+  uint8_t charCheck[8] = {0x00, 0x01, 0x03, 0x16, 0x1C, 0x08, 0x00, 0x00};
+  uint8_t charCross[8] = {0x00, 0x1B, 0x0E, 0x04, 0x0E, 0x1B, 0x00, 0x00};
+  lcd->createChar(1, charCheck);
+  lcd->createChar(2, charCross);
+
+  lcdDisponible = true;
+  lcdUltimaLinea1 = "";
+  lcdUltimaLinea2 = "";
+  Serial.printf("Pantalla LCD:  I2C 0x%02X | SDA=D%d, SCL=D%d (%dx%d)\n",
+                lcdDireccionI2c, LCD_SDA_PIN, LCD_SCL_PIN, LCD_COLS, LCD_ROWS);
+  mostrarLcd("CONTROL+ IOT", "INICIANDO...");
+#else
+  lcdDisponible = false;
+#endif
+}
+
+String sanitizarTextoLcd(const String& texto) {
+  String s = texto;
+  s.replace("á", "a"); s.replace("Á", "A");
+  s.replace("é", "e"); s.replace("É", "E");
+  s.replace("í", "i"); s.replace("Í", "I");
+  s.replace("ó", "o"); s.replace("Ó", "O");
+  s.replace("ú", "u"); s.replace("Ú", "U");
+  s.replace("ü", "u"); s.replace("Ü", "U");
+  s.replace("ñ", "n"); s.replace("Ñ", "N");
+  s.replace("¡", "");  s.replace("¿", "");
+
+  String out = "";
+  out.reserve(s.length());
+  for (unsigned int i = 0; i < s.length(); i++) {
+    uint8_t b = static_cast<uint8_t>(s.charAt(i));
+    if (b == 0x01 || b == 0x02 || (b >= 0x20 && b <= 0x7E)) {
+      out += static_cast<char>(b);
+    }
+  }
+  return out;
+}
+
+String formatearLineaLcd(const String& texto, bool centrar) {
+  String limpio = sanitizarTextoLcd(texto);
+  if (limpio.length() > LCD_COLS) {
+    limpio = limpio.substring(0, LCD_COLS);
+  }
+  int faltantes = LCD_COLS - limpio.length();
+  if (faltantes <= 0) {
+    return limpio;
+  }
+
+  String out = "";
+  out.reserve(LCD_COLS);
+  if (centrar) {
+    int izq = faltantes / 2;
+    int der = faltantes - izq;
+    for (int i = 0; i < izq; i++) out += ' ';
+    out += limpio;
+    for (int i = 0; i < der; i++) out += ' ';
+  } else {
+    out = limpio;
+    for (int i = 0; i < faltantes; i++) out += ' ';
+  }
+  return out;
+}
+
+void mostrarLcd(const String& linea1, const String& linea2, bool centrar) {
+#if LCD_ENABLED
+  if (!lcdDisponible || lcd == nullptr) {
+    return;
+  }
+  String l1 = formatearLineaLcd(linea1, centrar);
+  String l2 = formatearLineaLcd(linea2, centrar);
+  if (l1 == lcdUltimaLinea1 && l2 == lcdUltimaLinea2) {
+    return;
+  }
+  lcd->setCursor(0, 0);
+  lcd->print(l1);
+  lcd->setCursor(0, 1);
+  lcd->print(l2);
+  lcdUltimaLinea1 = l1;
+  lcdUltimaLinea2 = l2;
+#else
+  (void)linea1;
+  (void)linea2;
+  (void)centrar;
+#endif
+}
+
+void mostrarLcdEstadoReposo() {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("[HTTP] ✘ Sin conexion WiFi — No se puede enviar");
-    return false;
+    mostrarLcd("SIN WIFI", "RECONECTANDO...");
+  } else if (!servidorOnline) {
+    mostrarLcd("SIN CONEXION", "SERVIDOR OFFLINE");
+  } else {
+    mostrarLcd("CONTROL+ ACCESO", "ESCANEE SU QR...");
   }
-
-  HTTPClient http;
-  String url = String(SERVER_URL) + ENDPOINT_VALIDAR;
-
-  http.begin(secureClient, url);
-  http.setTimeout(HTTP_TIMEOUT_MS);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Api-Key", API_KEY);
-
-  // Construir JSON
-  JsonDocument doc;
-  doc["codigoQr"] = codigoQr;
-  doc["zoneId"] = ZONE_ID;
-
-  String jsonBody;
-  serializeJson(doc, jsonBody);
-
-  Serial.printf("[HTTP] ─── REQUEST ────────────────────────────────\n");
-  Serial.printf("[HTTP] POST %s\n", url.c_str());
-  Serial.printf("[HTTP] Content-Type: application/json\n");
-  Serial.printf("[HTTP] Body: %s\n", jsonBody.c_str());
-  Serial.printf("[HTTP] Timeout: %d ms\n", HTTP_TIMEOUT_MS);
-  Serial.printf("[HTTP] ───────────────────────────────────────────\n");
-
-  int httpCode = http.POST(jsonBody);
-
-  Serial.printf("[HTTP] ─── RESPONSE ───────────────────────────────\n");
-
-  if (httpCode > 0) {
-    String respuesta = http.getString();
-    Serial.printf("[HTTP] Status: HTTP %d %s\n", httpCode,
-                  httpCode == 200 ? "OK" : httpCode == 400 ? "Bad Request" : "Otro");
-    Serial.printf("[HTTP] Body:   %s\n", respuesta.c_str());
-
-    JsonDocument respDoc;
-    DeserializationError error = deserializeJson(respDoc, respuesta);
-
-    if (error) {
-      Serial.printf("[HTTP] ✘ Error parseando JSON: %s\n", error.c_str());
-      http.end();
-      return false;
-    }
-
-    bool success = respDoc["success"] | false;
-    const char* mensaje = respDoc["message"] | "Sin mensaje";
-    const char* tipoAcceso = respDoc["tipo"] | "entrada";
-
-    if (success) {
-      Serial.printf("[HTTP] ✔ RESULTADO: ACCESO CONCEDIDO (%s)\n", tipoAcceso);
-    } else {
-      Serial.printf("[HTTP] ✘ RESULTADO: ACCESO DENEGADO\n");
-    }
-    Serial.printf("[HTTP] Mensaje: %s\n", mensaje);
-    Serial.printf("[HTTP] ───────────────────────────────────────────\n");
-
-    http.end();
-    return success;
-  }
-
-  Serial.printf("[HTTP] ✘ Error de conexion: %d\n", httpCode);
-  Serial.printf("[HTTP] Descripcion: %s\n", http.errorToString(httpCode).c_str());
-  Serial.printf("[HTTP] ───────────────────────────────────────────\n");
-  http.end();
-  return false;
 }
 
 // =============================================================
-//                  INDICADORES (LEDs + Buzzer)
+//                  INDICADORES Y RELEVADOR
 // =============================================================
-
-void indicarAccesoConcedido() {
-  Serial.println();
-  Serial.println("[ACCESO] ═══════════════════════════════════════");
-  Serial.println("[ACCESO]  ✔✔✔  ACCESO CONCEDIDO  ✔✔✔");
-  Serial.printf("[ACCESO]  LED Verde ON (GPIO %d) + Buzzer 500ms\n", LED_VERDE);
-  Serial.println("[ACCESO] ═══════════════════════════════════════");
-  apagarIndicadores();
-
-  digitalWrite(LED_VERDE, HIGH);
-  beep(500, 1);
-  delay(LED_FEEDBACK_MS);
+int nivelIndicador(bool encender) {
+  return (encender == INDICADOR_ACTIVE_HIGH) ? HIGH : LOW;
 }
 
-void indicarAccesoDenegado() {
-  Serial.println();
-  Serial.println("[ACCESO] ═══════════════════════════════════════");
-  Serial.println("[ACCESO]  ✘✘✘  ACCESO DENEGADO  ✘✘✘");
-  Serial.printf("[ACCESO]  LED Rojo ON (GPIO %d) + Buzzer 3x150ms\n", LED_ROJO);
-  Serial.println("[ACCESO] ═══════════════════════════════════════");
-  apagarIndicadores();
+void setIndicadoresVerdeRojo(bool verdeOn, bool rojoOn) {
+  // Interlock de seguridad: nunca encender verde y rojo a la vez (prioridad rojo / fail-safe)
+  if (verdeOn && rojoOn) {
+    verdeOn = false;
+  }
+  digitalWrite(LED_VERDE, nivelIndicador(verdeOn));
+  digitalWrite(LED_ROJO, nivelIndicador(rojoOn));
+}
 
-  digitalWrite(LED_ROJO, HIGH);
+void inicializarIndicadores() {
+  // Fijar nivel apagado ANTES de pinMode(..., OUTPUT) para evitar clics falsos en relés ACTIVE_LOW
+  digitalWrite(LED_VERDE, nivelIndicador(false));
+  pinMode(LED_VERDE, OUTPUT);
+
+  digitalWrite(LED_ROJO, nivelIndicador(false));
+  pinMode(LED_ROJO, OUTPUT);
+
+  digitalWrite(BUZZER_PIN, LOW);
+  pinMode(LED_ESTADO, OUTPUT);
+  digitalWrite(LED_ESTADO, LOW);
+
+  if (RELAY_PIN >= 0) {
+    digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? LOW : HIGH);
+    pinMode(RELAY_PIN, OUTPUT);
+  }
+
+  Serial.printf("Indicadores:   Verde=D%d | Rojo=D%d | Polaridad=%s | Tipo=%s | Semaforo=%s\n",
+                LED_VERDE,
+                LED_ROJO,
+                INDICADOR_ACTIVE_HIGH ? "ACTIVE_HIGH" : "ACTIVE_LOW",
+                INDICADOR_ES_RELE ? "RELE" : "LED",
+                MODO_SEMAFORO_REPOSO ? "SI" : "NO");
+
+  // Autodiagnóstico al arranque (lento y seguro si hay relés, rápido si son LEDs)
+  if (INDICADOR_ES_RELE) {
+    setIndicadoresVerdeRojo(true, false);
+    delay(450);
+    setIndicadoresVerdeRojo(false, false);
+    delay(150);
+    setIndicadoresVerdeRojo(false, true);
+    delay(450);
+    digitalWrite(LED_ESTADO, HIGH);
+    delay(150);
+    digitalWrite(LED_ESTADO, LOW);
+  } else {
+    for (int i = 0; i < 2; i++) {
+      setIndicadoresVerdeRojo(true, false);  delay(90);
+      setIndicadoresVerdeRojo(false, true);  delay(90);
+      setIndicadoresVerdeRojo(false, false);
+      digitalWrite(LED_ESTADO, HIGH);        delay(90);
+      digitalWrite(LED_ESTADO, LOW);
+    }
+  }
+
+  aplicarEstadoReposo();
+}
+
+void aplicarEstadoReposo() {
+  indicadorActivo = false;
+  digitalWrite(BUZZER_PIN, LOW);
+  setIndicadoresVerdeRojo(false, MODO_SEMAFORO_REPOSO);
+  mostrarLcdEstadoReposo();
+}
+
+void actualizarTemporizadorIndicadores() {
+  if (indicadorActivo && (long)(millis() - indicadorApagarEnMs) >= 0) {
+    aplicarEstadoReposo();
+  }
+}
+
+void activarRelevador() {
+  if (RELAY_PIN < 0) {
+    return;
+  }
+  digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? HIGH : LOW);
+  delay(RELAY_PULSE_MS);
+  digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? LOW : HIGH);
+}
+
+void indicarAccesoConcedido(const String& tipo, const String& categoria) {
+  Serial.printf("[ACCESO] CONCEDIDO | tipo=%s | categoria=%s\n",
+                tipo.length() > 0 ? tipo.c_str() : "entrada",
+                categoria.length() > 0 ? categoria.c_str() : "-");
+  digitalWrite(BUZZER_PIN, LOW);
+  unsigned long inicioMs = millis();
+  setIndicadoresVerdeRojo(true, false);
+
+  if (categoria == "asistencia_clase") {
+    mostrarLcd("\x01 ASISTENCIA OK", "CLASE REGISTRADA");
+  } else if (categoria == "acceso_visita" && tipo == "salida") {
+    mostrarLcd("\x01 VISITA OK", "ACCESO FINALIZO");
+  } else if (categoria == "acceso_visita") {
+    mostrarLcd("\x01 VISITA", "ACREDITADA");
+  } else if (tipo == "salida") {
+    mostrarLcd("\x01 SALIDA OK", "HASTA PRONTO");
+  } else {
+    mostrarLcd("\x01 ACCESO", "ACREDITADO");
+  }
+
+  if (tipo == "salida") {
+    beep(180, 2);
+  } else {
+    beep(450, 1);
+  }
+
+  activarRelevador();
+
+  unsigned long finProgramado = inicioMs + FOCO_VERDE_MS;
+  unsigned long ahora = millis();
+  if ((long)(finProgramado - ahora) < 400L) {
+    finProgramado = ahora + 400UL;
+  }
+  indicadorActivo = true;
+  indicadorApagarEnMs = finProgramado;
+}
+
+void indicarReboteLector() {
+  Serial.println("[ACCESO] REBOTE_LECTOR (anti-rebote servidor) — espera un momento.");
+  digitalWrite(BUZZER_PIN, LOW);
+  mostrarLcd("ESPERE UN POCO", "QR YA ESCANEADO");
+
+  if (INDICADOR_ES_RELE) {
+    // Evita conmutar el relé cada 80 ms: deja el foco rojo fijo brevemente
+    unsigned long inicioMs = millis();
+    setIndicadoresVerdeRojo(false, true);
+    beep(80, 1);
+    indicadorActivo = true;
+    indicadorApagarEnMs = inicioMs + FOCO_REBOTE_MS;
+  } else {
+    for (int i = 0; i < 2; i++) {
+      setIndicadoresVerdeRojo(false, true);
+      delay(80);
+      setIndicadoresVerdeRojo(false, false);
+      delay(80);
+    }
+    beep(80, 1);
+    delay(400);
+    aplicarEstadoReposo();
+  }
+}
+
+void indicarAccesoDenegado(const String& motivo) {
+  Serial.printf("[ACCESO] DENEGADO | motivo=%s\n",
+                motivo.length() > 0 ? motivo.c_str() : "desconocido");
+  digitalWrite(BUZZER_PIN, LOW);
+  unsigned long inicioMs = millis();
+  setIndicadoresVerdeRojo(false, true);
+
+  if (motivo == "visita_fuera_vigencia") {
+    mostrarLcd("\x02 ACCESO DENEG.", "FECHA NO VIGENTE");
+  } else if (motivo == "expirado") {
+    mostrarLcd("\x02 ACCESO DENEG.", "QR EXPIRADO");
+  } else if (motivo == "sin_usos_disponibles") {
+    mostrarLcd("\x02 ACCESO DENEG.", "ACCESO FINALIZO");
+  } else if (motivo == "revocado") {
+    mostrarLcd("\x02 ACCESO DENEG.", "QR REVOCADO");
+  } else if (motivo == "usuario_inactivo") {
+    mostrarLcd("\x02 ACCESO DENEG.", "CUENTA INACTIVA");
+  } else if (motivo == "zona_no_autorizada") {
+    mostrarLcd("\x02 ACCESO DENEG.", "ZONA RESTRINGIDA");
+  } else if (motivo == "no_encontrado") {
+    mostrarLcd("\x02 ACCESO DENEG.", "QR NO VALIDO");
+  } else if (motivo == "no_inscrito_clase") {
+    mostrarLcd("\x02 ACCESO DENEG.", "NO INSCRITO");
+  } else if (motivo == "sin_reserva_activa") {
+    mostrarLcd("\x02 ACCESO DENEG.", "SIN RESERVA HOY");
+  } else {
+    mostrarLcd("\x02 ACCESO DENEG.", "QR NO AUTORIZADO");
+  }
+
   beep(150, 3);
-  delay(LED_FEEDBACK_MS);
+
+  unsigned long finProgramado = inicioMs + FOCO_ROJO_MS;
+  unsigned long ahora = millis();
+  if ((long)(finProgramado - ahora) < 400L) {
+    finProgramado = ahora + 400UL;
+  }
+  indicadorActivo = true;
+  indicadorApagarEnMs = finProgramado;
+}
+
+void indicarErrorConMensaje(const String& linea1, const String& linea2) {
+  Serial.println("[ERROR] Indicador de falla de red / auth / servidor activado.");
+  digitalWrite(BUZZER_PIN, LOW);
+  mostrarLcd(linea1, linea2);
+
+  if (INDICADOR_ES_RELE) {
+    // 2 pulsos lentos seguros para relé mecánico
+    for (int i = 0; i < 2; i++) {
+      setIndicadoresVerdeRojo(false, true);
+      digitalWrite(BUZZER_PIN, HIGH);
+      delay(450);
+      setIndicadoresVerdeRojo(false, false);
+      digitalWrite(BUZZER_PIN, LOW);
+      delay(350);
+    }
+  } else {
+    for (int i = 0; i < 5; i++) {
+      setIndicadoresVerdeRojo(false, true);
+      digitalWrite(BUZZER_PIN, HIGH);
+      delay(100);
+      setIndicadoresVerdeRojo(false, false);
+      digitalWrite(BUZZER_PIN, LOW);
+      delay(100);
+    }
+  }
+
+  delay(400);
+  aplicarEstadoReposo();
 }
 
 void indicarError() {
-  Serial.println("[ERROR] Indicador visual de error activado");
-  Serial.printf("[ERROR]   LED Rojo parpadeando (GPIO %d) + Buzzer\n", LED_ROJO);
-  apagarIndicadores();
-
-  for (int i = 0; i < 5; i++) {
-    digitalWrite(LED_ROJO, HIGH);
-    digitalWrite(BUZZER_PIN, HIGH);
-    delay(100);
-    digitalWrite(LED_ROJO, LOW);
-    digitalWrite(BUZZER_PIN, LOW);
-    delay(100);
-  }
+  indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
 }
 
 void beep(int duracionMs, int cantidad) {
@@ -611,23 +1191,21 @@ void beep(int duracionMs, int cantidad) {
 }
 
 void apagarIndicadores() {
-  digitalWrite(LED_VERDE, LOW);
-  digitalWrite(LED_ROJO, LOW);
-  digitalWrite(BUZZER_PIN, LOW);
+  aplicarEstadoReposo();
 }
 
 // =============================================================
 //                    UTILIDADES
 // =============================================================
 String obtenerUptime() {
-  unsigned long seg = millis() / 1000;
-  unsigned long min = seg / 60;
-  unsigned long hr = min / 60;
-  seg %= 60;
-  min %= 60;
+  unsigned long seg = millis() / 1000UL;
+  unsigned long min = seg / 60UL;
+  unsigned long hr  = min / 60UL;
+  seg %= 60UL;
+  min %= 60UL;
 
   char buf[20];
-  sprintf(buf, "%02lu:%02lu:%02lu", hr, min, seg);
+  snprintf(buf, sizeof(buf), "%02lu:%02lu:%02lu", hr, min, seg);
   return String(buf);
 }
 
@@ -635,116 +1213,60 @@ String obtenerUptime() {
 //            DIAGNÓSTICO GM65 (al arrancar)
 // =============================================================
 void diagnosticarGM65() {
-  Serial.println("┌─── DIAGNOSTICO GM65 ──────────────────────────────────────────┐");
-  Serial.printf("│  Puerto:      Serial2 (UART2)\n");
-  Serial.printf("│  Baudrate:    %d baud\n", GM65_BAUD);
-  Serial.printf("│  RX (←GM65):  GPIO %d\n", GM65_RX_PIN);
-  Serial.printf("│  TX (→GM65):  GPIO %d\n", GM65_TX_PIN);
-  Serial.println("│");
+  Serial.println("\n--- DIAGNOSTICO GM65 (UART2) ---");
+  limpiarBufferGM65();
 
-  // Limpiar buffer por si hay basura
-  while (Serial2.available()) Serial2.read();
+  // Protocolo serial GM65: trigger scan / ping interno
+  uint8_t cmdTrigger[]  = {0x7E, 0x00, 0x08, 0x01, 0x00, 0x02, 0xAB, 0xCD};
+  uint8_t cmdContinuo[] = {0x7E, 0x00, 0x0D, 0x00, 0x00, 0x01, 0xAB, 0xCD};
 
-  // Enviar comando de activación al GM65
-  // El GM65 responde a comandos seriales con prefijo 0x7E 0x00
-  // Comando: Activar modo escaneo continuo
-  Serial.println("│  [1/3] Enviando comando de activacion al GM65...");
-
-  // Comando GM65: Activar lectura (trigger scan)
-  // Protocolo: 0x7E 0x00 0x08 0x01 0x00 0x02 0xAB 0xCD
-  uint8_t cmdTrigger[] = {0x7E, 0x00, 0x08, 0x01, 0x00, 0x02, 0xAB, 0xCD};
   Serial2.write(cmdTrigger, sizeof(cmdTrigger));
-  Serial.println("│         Comando trigger enviado (8 bytes)");
-  Serial.print("│         HEX: ");
-  for (int i = 0; i < sizeof(cmdTrigger); i++) {
-    Serial.printf("0x%02X ", cmdTrigger[i]);
-  }
-  Serial.println();
-
-  // Esperar respuesta del GM65 (2 segundos)
-  Serial.println("│");
-  Serial.println("│  [2/3] Esperando respuesta del GM65 (2 seg)...");
-
   unsigned long espera = millis();
   int bytesRecibidos = 0;
 
-  while (millis() - espera < 2000) {
+  while (millis() - espera < 1500) {
     if (Serial2.available()) {
-      uint8_t b = Serial2.read();
+      Serial2.read();
       bytesRecibidos++;
-      if (bytesRecibidos <= 20) {
-        Serial.printf("│         Byte recibido #%d: 0x%02X", bytesRecibidos, b);
-        if (b >= 32 && b <= 126) Serial.printf(" ('%c')", (char)b);
-        Serial.println();
-      }
     }
     delay(10);
   }
 
-  Serial.println("│");
-  Serial.printf("│  [3/3] Resultado: %d bytes recibidos en 2 seg\n", bytesRecibidos);
-  Serial.println("│");
-
   if (bytesRecibidos > 0) {
-    Serial.println("│  ✔ GM65 RESPONDIENDO — Modulo detectado!");
-    Serial.println("│    El modulo esta enviando datos por Serial2.");
-
-    // Enviar comando para modo escaneo continuo
-    // GM65 command: Set continuous mode
-    // 0x7E 0x00 0x0D 0x00 0x00 0x01 0xAB 0xCD (modo continuo = scan siempre)
-    uint8_t cmdContinuo[] = {0x7E, 0x00, 0x0D, 0x00, 0x00, 0x01, 0xAB, 0xCD};
+    gm65BaudActivo = GM65_BAUD;
+    Serial.printf("[GM65] Detectado a %lu baud (%d bytes ACK).\n", gm65BaudActivo, bytesRecibidos);
     Serial2.write(cmdContinuo, sizeof(cmdContinuo));
-    Serial.println("│    Comando 'modo continuo' enviado al GM65.");
-  } else {
-    Serial.println("│  ⚠ GM65 NO RESPONDE — Posibles causas:");
-    Serial.println("│");
-    Serial.println("│    1. CABLEADO: Verifica que TX del GM65 va a GPIO 16 (RX2)");
-    Serial.println("│                 y RX del GM65 va a GPIO 17 (TX2)");
-    Serial.println("│                 Prueba INTERCAMBIAR los cables TX↔RX");
-    Serial.println("│");
-    Serial.println("│    2. ALIMENTACION: El GM65 necesita 5V (no 3.3V)");
-    Serial.println("│                     Verifica que el LED del GM65 enciende");
-    Serial.println("│");
-    Serial.println("│    3. BAUDRATE: Algunos GM65 usan 115200 en vez de 9600");
-    Serial.println("│                 Cambia GM65_BAUD en el codigo y recompila");
-    Serial.println("│");
-    Serial.println("│    4. MODO: Si tiene boton/switch, verificar modo UART activo");
-
-    // Intentar con 115200
-    Serial.println("│");
-    Serial.println("│  Intentando con 115200 baud...");
-    Serial2.end();
-    Serial2.begin(115200, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
-    Serial2.write(cmdTrigger, sizeof(cmdTrigger));
-
-    espera = millis();
-    bytesRecibidos = 0;
-    while (millis() - espera < 1500) {
-      if (Serial2.available()) {
-        uint8_t b = Serial2.read();
-        bytesRecibidos++;
-        if (bytesRecibidos <= 10) {
-          Serial.printf("│    Byte@115200 #%d: 0x%02X\n", bytesRecibidos, b);
-        }
-      }
-      delay(10);
-    }
-
-    if (bytesRecibidos > 0) {
-      Serial.printf("│  ✔ GM65 responde a 115200 baud! (%d bytes)\n", bytesRecibidos);
-      Serial.println("│    CAMBIA GM65_BAUD a 115200 en el codigo!");
-      // Dejar en 115200 si funciona
-    } else {
-      Serial.println("│    Tampoco responde a 115200.");
-      // Volver al baudrate original
-      Serial2.end();
-      Serial2.begin(GM65_BAUD, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
-    }
+    delay(250);
+    limpiarBufferGM65();
+    return;
   }
 
-  // Limpiar buffer
-  while (Serial2.available()) Serial2.read();
+  Serial.println("[GM65] Sin respuesta a 9600 baud, probando 115200 baud...");
+  Serial2.end();
+  Serial2.begin(115200, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
+  Serial2.write(cmdTrigger, sizeof(cmdTrigger));
 
-  Serial.println("└─────────────────────────────────────────────────────────────────┘");
-  Serial.println();
+  espera = millis();
+  bytesRecibidos = 0;
+  while (millis() - espera < 1200) {
+    if (Serial2.available()) {
+      Serial2.read();
+      bytesRecibidos++;
+    }
+    delay(10);
+  }
+
+  if (bytesRecibidos > 0) {
+    gm65BaudActivo = 115200;
+    Serial.printf("[GM65] Detectado a 115200 baud (%d bytes ACK).\n", bytesRecibidos);
+    Serial2.write(cmdContinuo, sizeof(cmdContinuo));
+    delay(250);
+  } else {
+    gm65BaudActivo = GM65_BAUD;
+    Serial.println("[GM65] Sin respuesta ACK en boot (si ya está en modo UART continuo funcionará al escanear).");
+    Serial2.end();
+    Serial2.begin(GM65_BAUD, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
+  }
+
+  limpiarBufferGM65();
 }
