@@ -33,8 +33,9 @@
  * ============================================================
  */
 
-// Habilitar / deshabilitar soporte de pantalla LCD 16x2 I2C
+// Habilitar / deshabilitar soporte de pantalla LCD 16x2 I2C y teclado matricial 4x4
 #define LCD_ENABLED             true
+#define KEYPAD_ENABLED          true
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -47,6 +48,9 @@
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #endif
+#if KEYPAD_ENABLED
+#include <Keypad.h>
+#endif
 
 // ===================== CONFIGURACIÓN WiFi =====================
 const char* WIFI_SSID     = "CHroNet_73AF";                   // <- Cambia esto
@@ -54,11 +58,14 @@ const char* WIFI_PASSWORD = "G74RczvZPd";              // <- Cambia esto
 
 // ===================== CONFIGURACIÓN SERVIDOR =================
 // AWS EC2 (BackendIO): http://3.232.18.95:6500 (sin barra diagonal final)
-const char* SERVER_URL         = "http://3.232.18.95:6500";
-const char* ENDPOINT_HEALTH    = "/health";
-const char* ENDPOINT_PING      = "/api/Ping";
-const char* ENDPOINT_VALIDAR   = "/api/accesos/validar";
-const char* ENDPOINT_HEARTBEAT = "/api/accesos/heartbeat";
+const char* SERVER_URL              = "http://3.232.18.95:6500";
+const char* ENDPOINT_HEALTH         = "/health";
+const char* ENDPOINT_PING           = "/api/Ping";
+const char* ENDPOINT_VALIDAR        = "/api/accesos/validar";
+const char* ENDPOINT_HEARTBEAT      = "/api/accesos/heartbeat";
+const char* ENDPOINT_INICIAR_CLASE  = "/api/accesos/clase/iniciar";
+const char* ENDPOINT_CERRAR_CLASE   = "/api/accesos/clase/cerrar";
+const char* ENDPOINT_ASISTENCIA_MAT = "/api/accesos/asistencia-matricula";
 
 // Clave maestra (IoT__ApiKey) o clave individual del lector (SHA-256 en public.dispositivos_iot.api_key_hash)
 const char* API_KEY            = "1MVygQCU1K1D3mWMlLvjiwnZQOZoDL+nd+lMYqUtySja9H0ljiNkKumsQcmgoWtv";
@@ -121,6 +128,17 @@ const bool  SEGUNDA_PASADA_DEFAULT = false;                  // Cambiar a true s
 #define LCD_ROWS                2
 #define LCD_I2C_ADDR_OVERRIDE   0x00  // 0x00 = autodetectar (0x27, 0x3F o escaneo 0x20-0x3F)
 
+// ===================== TECLADO MATRICIAL 4x4 ==================
+// Requiere librería: "Keypad" (Mark Stanley, Alexander Brevig) en Arduino IDE.
+// Conexión (izq -> der visto de frente):
+//   F1..F4 -> D32, D14, D13, D4
+//   C1..C4 -> D23, D15, D18, D5  (C2 en D15; D19 queda libre)
+#define KEYPAD_ROWS             4
+#define KEYPAD_COLS             4
+#define KEYPAD_TIMEOUT_MS       25000UL
+#define MAX_INPUT_TECLADO       16
+#define FOCO_AVISO_MS           2000UL
+
 // ===================== TIPOS DE DATOS =========================
 // Declarados antes de los prototipos para compatibilidad con el preprocesador Arduino/PlatformIO.
 enum EstadoValidacion {
@@ -129,7 +147,15 @@ enum EstadoValidacion {
   RESULTADO_REBOTE,
   RESULTADO_ERROR_AUTH,
   RESULTADO_RATE_LIMIT,
+  RESULTADO_ENDPOINT_NO_DEPLOY,
   RESULTADO_ERROR_SERVIDOR
+};
+
+enum EstadoTeclado {
+  TECLADO_REPOSO,
+  TECLADO_INGRESO_PROFE,
+  TECLADO_INGRESO_ALUMNO,
+  TECLADO_CERRAR_CLASE
 };
 
 struct QrPayload {
@@ -146,6 +172,22 @@ struct ValidacionResultado {
   String tipo;
   String categoria;
   String motivo;
+  String alumnoNombre;
+  String estadoAsistencia;
+};
+
+struct ClaseInicioResultado {
+  EstadoValidacion estado;
+  int httpCode;
+  String mensaje;
+  String motivo;
+  String claseId;
+  String reservacionId;
+  String materia;
+  String grupo;
+  String salon;
+  String profesor;
+  int duracionMin;
 };
 
 // ===================== VARIABLES GLOBALES =====================
@@ -180,6 +222,36 @@ uint8_t lcdDireccionI2c = 0x00;
 String lcdUltimaLinea1 = "";
 String lcdUltimaLinea2 = "";
 
+#if KEYPAD_ENABLED
+byte keypadPinesFilas[KEYPAD_ROWS] = {32, 14, 13, 4};   // F1..F4
+byte keypadPinesCols[KEYPAD_COLS]  = {23, 15, 18, 5};   // C1..C4 (C2 = D15)
+char keypadMapa[KEYPAD_ROWS][KEYPAD_COLS] = {
+  {'1', '2', '3', 'A'},
+  {'4', '5', '6', 'B'},
+  {'7', '8', '9', 'C'},
+  {'*', '0', '#', 'D'}
+};
+Keypad teclado4x4 = Keypad(
+  makeKeymap(keypadMapa),
+  keypadPinesFilas,
+  keypadPinesCols,
+  KEYPAD_ROWS,
+  KEYPAD_COLS
+);
+#endif
+
+bool claseActiva = false;
+String claseActivaId = "";
+String claseActivaReservacionId = "";
+String claseActivaMateria = "";
+String claseActivaGrupo = "";
+bool claseActivaSegundaPasada = false;
+unsigned long claseActivaExpiraMs = 0;
+
+EstadoTeclado estadoTeclado = TECLADO_REPOSO;
+String bufferTeclado = "";
+unsigned long ultimaTeclaMs = 0;
+
 // ===================== PROTOTIPOS =============================
 bool esUrlHttps(const String& url);
 bool iniciarHttp(HTTPClient& http, const String& url);
@@ -188,9 +260,22 @@ void conectarWiFi();
 bool verificarSaludServidor();
 bool enviarHeartbeatDispositivo();
 bool sincronizarEstadoServidor();
+bool verificarRedAntesDeEnvio();
 bool esUuidValido(const String& s);
 QrPayload parsearCargaQr(const String& raw);
+bool ejecutarPostJson(const char* endpoint, JsonDocument& doc, int& httpCodeOut, JsonDocument& respDocOut, EstadoValidacion& errEstadoOut, String& msgOut);
+bool manejarFalloComunHttp(EstadoValidacion est, int httpCode);
 ValidacionResultado validarQrEnServidor(const QrPayload& payload);
+ClaseInicioResultado iniciarClaseEnServidor(const String& numeroEmpleado, const String& codigoQr);
+ValidacionResultado cerrarClaseEnServidor(const String& claseId, const String& numeroEmpleado, const String& codigoQr);
+ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricula);
+void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr);
+void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr);
+void ejecutarAsistenciaMatricula(const String& matricula);
+void verificarExpiracionClase();
+void inicializarTeclado();
+void procesarTeclado();
+String formatearBufferLcd(const String& buf);
 String leerQrGM65();
 void limpiarBufferGM65();
 void diagnosticarGM65();
@@ -206,9 +291,10 @@ void inicializarIndicadores();
 void aplicarEstadoReposo();
 void actualizarTemporizadorIndicadores();
 void activarRelevador();
-void indicarAccesoConcedido(const String& tipo, const String& categoria);
-void indicarReboteLector();
-void indicarAccesoDenegado(const String& motivo);
+void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno = "");
+void indicarReboteLector(const String& detalle = "");
+void indicarAccesoDenegado(const String& motivo, const String& categoria = "");
+void indicarAvisoTemporal(const String& linea1, const String& linea2, bool enRojo = true);
 void indicarError();
 void indicarErrorConMensaje(const String& linea1, const String& linea2);
 void beep(int duracionMs, int cantidad);
@@ -235,6 +321,7 @@ void setup() {
 
   inicializarIndicadores();
   inicializarLcd();
+  inicializarTeclado();
 
   // Inicializar Serial2 para GM65
   Serial2.begin(GM65_BAUD, SERIAL_8N1, GM65_RX_PIN, GM65_TX_PIN);
@@ -277,8 +364,10 @@ void setup() {
 //                        LOOP PRINCIPAL
 // =============================================================
 void loop() {
-  // 0. Actualizar temporizador no-bloqueante de focos / LEDs Verde y Rojo
+  // 0. Temporizadores no-bloqueantes (focos/LEDs + expiración de clase activa + teclado 4x4)
   actualizarTemporizadorIndicadores();
+  verificarExpiracionClase();
+  procesarTeclado();
 
   // 1. Mantener conectividad WiFi
   if (WiFi.status() != WL_CONNECTED) {
@@ -304,7 +393,7 @@ void loop() {
     if (!servidorOnline) {
       contadorErrores++;
     }
-    if (!indicadorActivo && servidorOnline != estabaOnline) {
+    if (!indicadorActivo && (servidorOnline != estabaOnline)) {
       mostrarLcdEstadoReposo();
     }
   }
@@ -335,6 +424,30 @@ void loop() {
     return;
   }
 
+  // Si el profesor abrió flujo con [A] o [D] y prefirió escanear su QR en lugar de teclear
+  if (estadoTeclado == TECLADO_INGRESO_PROFE) {
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+    ejecutarInicioClase("", payload.codigoQr);
+    limpiarBufferGM65();
+    ultimaLecturaMs = millis();
+    return;
+  }
+
+  if (estadoTeclado == TECLADO_CERRAR_CLASE) {
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+    ejecutarCierreClase("", payload.codigoQr);
+    limpiarBufferGM65();
+    ultimaLecturaMs = millis();
+    return;
+  }
+
+  if (estadoTeclado == TECLADO_INGRESO_ALUMNO) {
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+  }
+
   // Debounce local (>= AntiBounceSeconds del servidor)
   if (payload.codigoQr == ultimoQrLeido && (millis() - ultimaLecturaMs < DEBOUNCE_MS)) {
     Serial.println("[GM65] QR duplicado en ventana anti-rebote local, ignorando.");
@@ -351,18 +464,10 @@ void loop() {
     Serial.printf("[QR] AlumnoId incluido: %s\n", payload.alumnoId.c_str());
   }
 
-  if (!servidorOnline) {
-    Serial.println("[SERVIDOR] Estaba offline, reintentando /health antes de validar...");
-    mostrarLcd("VERIFICANDO RED", "ESPERE POR FAVOR");
-    servidorOnline = verificarSaludServidor();
-    digitalWrite(LED_ESTADO, servidorOnline ? HIGH : LOW);
-    if (!servidorOnline) {
-      contadorErrores++;
-      indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
-      limpiarBufferGM65();
-      ultimaLecturaMs = millis();
-      return;
-    }
+  if (!verificarRedAntesDeEnvio()) {
+    limpiarBufferGM65();
+    ultimaLecturaMs = millis();
+    return;
   }
 
   mostrarLcd("VALIDANDO QR...", "ESPERE POR FAVOR");
@@ -374,39 +479,21 @@ void loop() {
   switch (res.estado) {
     case RESULTADO_CONCEDIDO:
       contadorAccesos++;
-      indicarAccesoConcedido(res.tipo, res.categoria);
+      indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
       break;
 
     case RESULTADO_REBOTE:
       contadorRebotes++;
-      indicarReboteLector();
+      indicarReboteLector(res.categoria == "asistencia_clase" ? "PASE REPETIDO" : "");
       break;
 
     case RESULTADO_DENEGADO:
       contadorDenegados++;
-      indicarAccesoDenegado(res.motivo);
+      indicarAccesoDenegado(res.motivo, res.categoria);
       break;
 
-    case RESULTADO_ERROR_AUTH:
-      contadorErrores++;
-      Serial.println("[AUTH] CRITICO: Revisa API_KEY o DEVICE_CODE / X-Device-Code.");
-      indicarErrorConMensaje("ERROR DE AUTH", "REVISAR API KEY");
-      break;
-
-    case RESULTADO_RATE_LIMIT:
-      contadorErrores++;
-      Serial.println("[RATE_LIMIT] Límite de 120 req/min alcanzado en iot-api.");
-      indicarErrorConMensaje("LIMITE EXCEDIDO", "ESPERE 1 MINUTO");
-      break;
-
-    case RESULTADO_ERROR_SERVIDOR:
     default:
-      contadorErrores++;
-      if (res.httpCode < 0 || res.httpCode >= 500) {
-        servidorOnline = false;
-        digitalWrite(LED_ESTADO, LOW);
-      }
-      indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
+      manejarFalloComunHttp(res.estado, res.httpCode);
       break;
   }
 
@@ -671,8 +758,117 @@ QrPayload parsearCargaQr(const String& raw) {
 }
 
 // =============================================================
-//           VALIDACIÓN EN POST /api/accesos/validar
+//           VALIDACIÓN Y CLASES EN iot-api
 // =============================================================
+bool verificarRedAntesDeEnvio() {
+  if (WiFi.status() != WL_CONNECTED) {
+    mostrarLcd("SIN WIFI", "RECONECTANDO...");
+    return false;
+  }
+  if (!servidorOnline) {
+    Serial.println("[SERVIDOR] Estaba offline, reintentando /health antes de enviar...");
+    mostrarLcd("VERIFICANDO RED", "ESPERE POR FAVOR");
+    servidorOnline = verificarSaludServidor();
+    digitalWrite(LED_ESTADO, servidorOnline ? HIGH : LOW);
+    if (!servidorOnline) {
+      contadorErrores++;
+      indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
+      return false;
+    }
+  }
+  return true;
+}
+
+bool ejecutarPostJson(
+    const char* endpoint,
+    JsonDocument& doc,
+    int& httpCodeOut,
+    JsonDocument& respDocOut,
+    EstadoValidacion& errEstadoOut,
+    String& msgOut) {
+  httpCodeOut = 0;
+  errEstadoOut = RESULTADO_ERROR_SERVIDOR;
+  msgOut = "Sin respuesta";
+
+  if (WiFi.status() != WL_CONNECTED) {
+    msgOut = "Sin conexión WiFi";
+    return false;
+  }
+
+  HTTPClient http;
+  String url = String(SERVER_URL) + endpoint;
+  if (!iniciarHttp(http, url)) {
+    msgOut = "No se pudo abrir conexión HTTP";
+    return false;
+  }
+
+  http.addHeader("Content-Type", "application/json");
+  agregarHeadersAuth(http);
+
+  String jsonBody;
+  serializeJson(doc, jsonBody);
+  Serial.printf("[HTTP] POST %s\n", url.c_str());
+  Serial.printf("[HTTP] Body: %s\n", jsonBody.c_str());
+
+  httpCodeOut = http.POST(jsonBody);
+  if (httpCodeOut <= 0) {
+    msgOut = http.errorToString(httpCodeOut);
+    Serial.printf("[HTTP] Error de red (%d): %s\n", httpCodeOut, msgOut.c_str());
+    http.end();
+    return false;
+  }
+
+  String respuesta = http.getString();
+  http.end();
+  Serial.printf("[HTTP] Respuesta (%d): %s\n", httpCodeOut, respuesta.c_str());
+
+  DeserializationError err = deserializeJson(respDocOut, respuesta);
+  if (!err && respDocOut.is<JsonObject>()) {
+    msgOut = String(respDocOut["message"] | "Sin mensaje");
+  }
+
+  if (httpCodeOut == 404) {
+    errEstadoOut = RESULTADO_ENDPOINT_NO_DEPLOY;
+    return false;
+  }
+  if (httpCodeOut == 401 || httpCodeOut == 403) {
+    errEstadoOut = RESULTADO_ERROR_AUTH;
+    return false;
+  }
+  if (httpCodeOut == 429) {
+    errEstadoOut = RESULTADO_RATE_LIMIT;
+    return false;
+  }
+
+  return true;
+}
+
+bool manejarFalloComunHttp(EstadoValidacion est, int httpCode) {
+  contadorErrores++;
+  if (est == RESULTADO_ERROR_AUTH) {
+    Serial.println("[AUTH] CRITICO: Revisa API_KEY o DEVICE_CODE / X-Device-Code.");
+    indicarErrorConMensaje("ERROR DE AUTH", "REVISAR API KEY");
+    return true;
+  }
+  if (est == RESULTADO_RATE_LIMIT) {
+    Serial.println("[RATE_LIMIT] Límite de 120 req/min alcanzado en iot-api.");
+    indicarErrorConMensaje("LIMITE EXCEDIDO", "ESPERE 1 MINUTO");
+    return true;
+  }
+  if (est == RESULTADO_ENDPOINT_NO_DEPLOY) {
+    Serial.println("[IOT-API] Endpoint de teclado devolvió 404; falta redesplegar backend/iot-api.");
+    indicarErrorConMensaje("ACTUALIZAR API", "ENDPOINT 404");
+    return true;
+  }
+
+  if (httpCode < 0 || httpCode >= 500) {
+    servidorOnline = false;
+    digitalWrite(LED_ESTADO, LOW);
+  }
+  indicarErrorConMensaje("SIN CONEXION", "REINTENTANDO...");
+  return true;
+}
+
 ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
   ValidacionResultado res;
   res.estado = RESULTADO_ERROR_SERVIDOR;
@@ -681,23 +877,9 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
   res.tipo = "";
   res.categoria = "";
   res.motivo = "";
+  res.alumnoNombre = "";
+  res.estadoAsistencia = "";
 
-  if (WiFi.status() != WL_CONNECTED) {
-    res.mensaje = "Sin conexión WiFi";
-    return res;
-  }
-
-  HTTPClient http;
-  String url = String(SERVER_URL) + ENDPOINT_VALIDAR;
-  if (!iniciarHttp(http, url)) {
-    res.mensaje = "No se pudo abrir conexión HTTP";
-    return res;
-  }
-
-  http.addHeader("Content-Type", "application/json");
-  agregarHeadersAuth(http);
-
-  // Construir AccessRequest respetando tipos C# (.NET 10 System.Text.Json)
   JsonDocument doc;
   doc["codigoQr"] = payload.codigoQr;
   if (strlen(ZONE_ID) > 0) {
@@ -709,37 +891,31 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
   if (payload.alumnoId.length() > 0 && esUuidValido(payload.alumnoId)) {
     doc["alumnoId"] = payload.alumnoId;
   }
-  bool segundaPasada = payload.tieneSegundaPasada ? payload.segundaPasada : SEGUNDA_PASADA_DEFAULT;
+  bool segundaPasada = payload.tieneSegundaPasada
+      ? payload.segundaPasada
+      : (claseActiva ? claseActivaSegundaPasada : SEGUNDA_PASADA_DEFAULT);
   if (segundaPasada) {
     doc["segundaPasada"] = true;
   }
+  if (claseActiva && claseActivaId.length() > 0 && esUuidValido(claseActivaId)) {
+    doc["claseId"] = claseActivaId;
+    if (claseActivaReservacionId.length() > 0 && esUuidValido(claseActivaReservacionId)) {
+      doc["reservacionId"] = claseActivaReservacionId;
+    }
+  }
 
-  String jsonBody;
-  serializeJson(doc, jsonBody);
-
-  Serial.printf("[HTTP] POST %s\n", url.c_str());
-  Serial.printf("[HTTP] Body: %s\n", jsonBody.c_str());
-
-  res.httpCode = http.POST(jsonBody);
-  if (res.httpCode <= 0) {
-    res.mensaje = http.errorToString(res.httpCode);
-    Serial.printf("[HTTP] Error de red (%d): %s\n", res.httpCode, res.mensaje.c_str());
-    http.end();
+  JsonDocument respDoc;
+  EstadoValidacion errEst = RESULTADO_ERROR_SERVIDOR;
+  if (!ejecutarPostJson(ENDPOINT_VALIDAR, doc, res.httpCode, respDoc, errEst, res.mensaje)) {
+    res.estado = errEst;
     return res;
   }
 
-  String respuesta = http.getString();
-  http.end();
-  Serial.printf("[HTTP] Respuesta (%d): %s\n", res.httpCode, respuesta.c_str());
-
-  JsonDocument respDoc;
-  DeserializationError err = deserializeJson(respDoc, respuesta);
-  if (!err && respDoc.is<JsonObject>()) {
-    res.mensaje   = String(respDoc["message"] | "Sin mensaje");
-    res.tipo      = String(respDoc["tipo"] | "");
-    res.categoria = String(respDoc["categoria"] | "");
-    res.motivo    = String(respDoc["motivo"] | "");
-  }
+  res.tipo             = String(respDoc["tipo"] | "");
+  res.categoria        = String(respDoc["categoria"] | "");
+  res.motivo           = String(respDoc["motivo"] | "");
+  res.alumnoNombre     = String(respDoc["alumno"] | "");
+  res.estadoAsistencia = String(respDoc["estadoAsistencia"] | "");
 
   if (res.httpCode == 200 && (respDoc["success"] | false)) {
     res.estado = RESULTADO_CONCEDIDO;
@@ -751,18 +927,460 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
     return res;
   }
 
-  if (res.httpCode == 401 || res.httpCode == 403) {
-    res.estado = RESULTADO_ERROR_AUTH;
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  return res;
+}
+
+ClaseInicioResultado iniciarClaseEnServidor(const String& numeroEmpleado, const String& codigoQr) {
+  ClaseInicioResultado res;
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  res.httpCode = 0;
+  res.mensaje = "Sin respuesta";
+  res.motivo = "";
+  res.claseId = "";
+  res.reservacionId = "";
+  res.materia = "";
+  res.grupo = "";
+  res.salon = "";
+  res.profesor = "";
+  res.duracionMin = 90;
+
+  JsonDocument doc;
+  if (numeroEmpleado.length() > 0) doc["numeroEmpleado"] = numeroEmpleado;
+  if (codigoQr.length() > 0)       doc["codigoQr"] = codigoQr;
+  if (strlen(ZONE_ID) > 0)         doc["zoneId"] = ZONE_ID;
+  if (strlen(DEVICE_CODE) > 0)     doc["dispositivoCodigo"] = DEVICE_CODE;
+
+  JsonDocument respDoc;
+  EstadoValidacion errEst = RESULTADO_ERROR_SERVIDOR;
+  if (!ejecutarPostJson(ENDPOINT_INICIAR_CLASE, doc, res.httpCode, respDoc, errEst, res.mensaje)) {
+    res.estado = errEst;
     return res;
   }
 
-  if (res.httpCode == 429) {
-    res.estado = RESULTADO_RATE_LIMIT;
+  res.motivo = String(respDoc["motivo"] | "");
+  if (res.httpCode == 200 && (respDoc["success"] | false)) {
+    res.estado        = RESULTADO_CONCEDIDO;
+    res.claseId       = String(respDoc["claseId"] | "");
+    res.reservacionId = String(respDoc["reservacionId"] | "");
+    res.materia       = String(respDoc["materia"] | "CLASE");
+    res.grupo         = String(respDoc["grupo"] | "");
+    res.salon         = String(respDoc["salon"] | "");
+    res.profesor      = String(respDoc["profesor"] | "");
+    res.duracionMin   = respDoc["duracionMin"] | 90;
+    return res;
+  }
+
+  if (res.httpCode == 400) {
+    res.estado = RESULTADO_DENEGADO;
     return res;
   }
 
   res.estado = RESULTADO_ERROR_SERVIDOR;
   return res;
+}
+
+ValidacionResultado cerrarClaseEnServidor(const String& claseId, const String& numeroEmpleado, const String& codigoQr) {
+  ValidacionResultado res;
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  res.httpCode = 0;
+  res.mensaje = "Sin respuesta";
+  res.tipo = "salida";
+  res.categoria = "asistencia_clase";
+  res.motivo = "";
+
+  JsonDocument doc;
+  doc["claseId"] = claseId;
+  if (numeroEmpleado.length() > 0) doc["numeroEmpleado"] = numeroEmpleado;
+  if (codigoQr.length() > 0)       doc["codigoQr"] = codigoQr;
+  if (strlen(ZONE_ID) > 0)         doc["zoneId"] = ZONE_ID;
+  if (strlen(DEVICE_CODE) > 0)     doc["dispositivoCodigo"] = DEVICE_CODE;
+
+  JsonDocument respDoc;
+  EstadoValidacion errEst = RESULTADO_ERROR_SERVIDOR;
+  if (!ejecutarPostJson(ENDPOINT_CERRAR_CLASE, doc, res.httpCode, respDoc, errEst, res.mensaje)) {
+    res.estado = errEst;
+    return res;
+  }
+
+  res.motivo = String(respDoc["motivo"] | "");
+  if (res.httpCode == 200 && (respDoc["success"] | false)) {
+    res.estado = RESULTADO_CONCEDIDO;
+    return res;
+  }
+
+  if (res.httpCode == 400) {
+    res.estado = RESULTADO_DENEGADO;
+    return res;
+  }
+
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  return res;
+}
+
+ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricula) {
+  ValidacionResultado res;
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  res.httpCode = 0;
+  res.mensaje = "Sin respuesta";
+  res.tipo = "entrada";
+  res.categoria = "asistencia_clase";
+  res.motivo = "";
+  res.alumnoNombre = "";
+  res.estadoAsistencia = "";
+
+  JsonDocument doc;
+  doc["matricula"] = matricula;
+  doc["claseId"]   = claseActivaId;
+  if (claseActivaReservacionId.length() > 0 && esUuidValido(claseActivaReservacionId)) {
+    doc["reservacionId"] = claseActivaReservacionId;
+  }
+  if (strlen(ZONE_ID) > 0)     doc["zoneId"] = ZONE_ID;
+  if (strlen(DEVICE_CODE) > 0) doc["dispositivoCodigo"] = DEVICE_CODE;
+  if (claseActivaSegundaPasada) {
+    doc["segundaPasada"] = true;
+  }
+
+  JsonDocument respDoc;
+  EstadoValidacion errEst = RESULTADO_ERROR_SERVIDOR;
+  if (!ejecutarPostJson(ENDPOINT_ASISTENCIA_MAT, doc, res.httpCode, respDoc, errEst, res.mensaje)) {
+    res.estado = errEst;
+    return res;
+  }
+
+  res.motivo           = String(respDoc["motivo"] | "");
+  res.alumnoNombre     = String(respDoc["alumno"] | "");
+  res.estadoAsistencia = String(respDoc["estadoAsistencia"] | "");
+
+  if (res.httpCode == 200 && (respDoc["success"] | false)) {
+    res.estado = RESULTADO_CONCEDIDO;
+    return res;
+  }
+
+  if (res.httpCode == 400) {
+    res.estado = (res.motivo == "rebote_lector") ? RESULTADO_REBOTE : RESULTADO_DENEGADO;
+    return res;
+  }
+
+  res.estado = RESULTADO_ERROR_SERVIDOR;
+  return res;
+}
+
+void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr) {
+  if (!verificarRedAntesDeEnvio()) return;
+
+  mostrarLcd("VALIDANDO PROF.", "ESPERE POR FAVOR");
+  ClaseInicioResultado res = iniciarClaseEnServidor(numeroEmpleado, codigoQr);
+
+  if (res.estado == RESULTADO_CONCEDIDO) {
+    claseActiva              = true;
+    claseActivaId            = res.claseId;
+    claseActivaReservacionId = res.reservacionId;
+    claseActivaMateria       = res.materia;
+    claseActivaGrupo         = res.grupo;
+    claseActivaSegundaPasada = false;
+    int mins = constrain(res.duracionMin, 15, 240);
+    claseActivaExpiraMs      = millis() + (unsigned long)mins * 60000UL;
+
+    Serial.printf("[CLASE] INICIADA: %s (%s) | Prof=%s | ID=%s | Expira en %d min\n",
+                  claseActivaMateria.c_str(), claseActivaGrupo.c_str(),
+                  res.profesor.c_str(), claseActivaId.c_str(), mins);
+
+    unsigned long inicioMs = millis();
+    digitalWrite(BUZZER_PIN, LOW);
+    setIndicadoresVerdeRojo(true, false);
+    mostrarLcd("\x01 CLASE INICIADA", claseActivaMateria);
+    beep(250, 1);
+    indicadorActivo = true;
+    indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+    return;
+  }
+
+  if (res.estado == RESULTADO_DENEGADO) {
+    contadorDenegados++;
+    digitalWrite(BUZZER_PIN, LOW);
+    setIndicadoresVerdeRojo(false, true);
+    if (res.motivo == "zona_no_autorizada") {
+      mostrarLcd("\x02 ACCESO DENEG.", "SOLO PROFESORES");
+    } else if (res.motivo == "no_encontrado") {
+      mostrarLcd("\x02 NO ENCONTRADO", "NO.EMP INVALIDO");
+    } else if (res.motivo == "usuario_inactivo") {
+      mostrarLcd("\x02 ACCESO DENEG.", "CUENTA INACTIVA");
+    } else if (res.motivo == "sin_reserva_activa") {
+      mostrarLcd("\x02 NO INICIADA", "SIN CLASE ASIG.");
+    } else {
+      mostrarLcd("\x02 NO INICIADA", res.motivo);
+    }
+    beep(150, 3);
+    indicadorActivo = true;
+    indicadorApagarEnMs = millis() + FOCO_ROJO_MS;
+    return;
+  }
+
+  manejarFalloComunHttp(res.estado, res.httpCode);
+}
+
+void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr) {
+  if (!claseActiva) {
+    indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
+    return;
+  }
+  if (!verificarRedAntesDeEnvio()) return;
+
+  mostrarLcd("CERRANDO CLASE..", "ESPERE POR FAVOR");
+  ValidacionResultado res = cerrarClaseEnServidor(claseActivaId, numeroEmpleado, codigoQr);
+
+  if (res.estado == RESULTADO_CONCEDIDO) {
+    Serial.printf("[CLASE] CERRADA correctamente (%s).\n", claseActivaMateria.c_str());
+    claseActiva              = false;
+    claseActivaId            = "";
+    claseActivaReservacionId = "";
+    claseActivaMateria       = "";
+    claseActivaGrupo         = "";
+    claseActivaSegundaPasada = false;
+
+    unsigned long inicioMs = millis();
+    digitalWrite(BUZZER_PIN, LOW);
+    setIndicadoresVerdeRojo(true, false);
+    mostrarLcd("\x01 CLASE CERRADA", "PASE FINALIZADO");
+    beep(150, 2);
+    indicadorActivo = true;
+    indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+    return;
+  }
+
+  if (res.estado == RESULTADO_DENEGADO) {
+    contadorDenegados++;
+    digitalWrite(BUZZER_PIN, LOW);
+    setIndicadoresVerdeRojo(false, true);
+    if (res.motivo == "zona_no_autorizada") {
+      mostrarLcd("\x02 NO AUTORIZADO", "FALTA TITULAR");
+    } else if (res.motivo == "no_encontrado") {
+      mostrarLcd("\x02 NO ENCONTRADO", "NO.EMP INVALIDO");
+    } else {
+      mostrarLcd("\x02 ERROR CIERRE", "INTENTE DE NUEVO");
+    }
+    beep(150, 3);
+    indicadorActivo = true;
+    indicadorApagarEnMs = millis() + FOCO_ROJO_MS;
+    return;
+  }
+
+  manejarFalloComunHttp(res.estado, res.httpCode);
+}
+
+void ejecutarAsistenciaMatricula(const String& matricula) {
+  if (!claseActiva || claseActivaId.length() == 0) {
+    indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
+    return;
+  }
+  if (!verificarRedAntesDeEnvio()) return;
+
+  contadorEscaneos++;
+  Serial.printf("\n[MATRICULA] Enviando '%s' a clase=%s (%s)\n",
+                matricula.c_str(), claseActivaMateria.c_str(),
+                claseActivaSegundaPasada ? "2da pasada" : "1ra pasada");
+
+  mostrarLcd("VALIDANDO ALUMNO", "ESPERE POR FAVOR");
+  ValidacionResultado res = registrarAsistenciaMatriculaEnServidor(matricula);
+
+  switch (res.estado) {
+    case RESULTADO_CONCEDIDO:
+      contadorAccesos++;
+      indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
+      break;
+
+    case RESULTADO_REBOTE:
+      contadorRebotes++;
+      indicarReboteLector("PASE REPETIDO");
+      break;
+
+    case RESULTADO_DENEGADO:
+      contadorDenegados++;
+      indicarAccesoDenegado(res.motivo, "asistencia_clase");
+      break;
+
+    default:
+      manejarFalloComunHttp(res.estado, res.httpCode);
+      break;
+  }
+}
+
+void verificarExpiracionClase() {
+  if (claseActiva && (long)(millis() - claseActivaExpiraMs) >= 0) {
+    Serial.printf("[CLASE] Ventana expirada automáticamente (%s).\n", claseActivaMateria.c_str());
+    claseActiva              = false;
+    claseActivaId            = "";
+    claseActivaReservacionId = "";
+    claseActivaMateria       = "";
+    claseActivaGrupo         = "";
+    claseActivaSegundaPasada = false;
+
+    if (estadoTeclado == TECLADO_INGRESO_ALUMNO || estadoTeclado == TECLADO_CERRAR_CLASE) {
+      estadoTeclado = TECLADO_REPOSO;
+      bufferTeclado = "";
+    }
+    indicarAvisoTemporal("CLASE TERMINADA", "PASE CERRADO", false);
+  }
+}
+
+void inicializarTeclado() {
+#if KEYPAD_ENABLED
+  teclado4x4.setDebounceTime(35);
+  Serial.printf("Teclado 4x4:   Filas={%d,%d,%d,%d} | Cols={%d,%d,%d,%d}\n",
+                keypadPinesFilas[0], keypadPinesFilas[1], keypadPinesFilas[2], keypadPinesFilas[3],
+                keypadPinesCols[0], keypadPinesCols[1], keypadPinesCols[2], keypadPinesCols[3]);
+#else
+  Serial.println("Teclado 4x4:   Deshabilitado (KEYPAD_ENABLED=false)");
+#endif
+}
+
+String formatearBufferLcd(const String& buf) {
+  if (buf.length() == 0) {
+    return "> ";
+  }
+  if (buf.length() <= LCD_COLS - 2) {
+    return "> " + buf;
+  }
+  return ">" + buf.substring(buf.length() - (LCD_COLS - 1));
+}
+
+void procesarTeclado() {
+#if KEYPAD_ENABLED
+  if (estadoTeclado != TECLADO_REPOSO && (millis() - ultimaTeclaMs >= KEYPAD_TIMEOUT_MS)) {
+    Serial.println("[TECLADO] Tiempo agotado en captura, volviendo a reposo.");
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+    if (!indicadorActivo) {
+      mostrarLcdEstadoReposo();
+    }
+  }
+
+  char tecla = teclado4x4.getKey();
+  if (!tecla) {
+    return;
+  }
+
+  ultimaTeclaMs = millis();
+
+  // Permite que el siguiente alumno o profesor escriba sin esperar que termine el aviso anterior
+  if (indicadorActivo) {
+    indicadorActivo = false;
+    digitalWrite(BUZZER_PIN, LOW);
+    setIndicadoresVerdeRojo(false, MODO_SEMAFORO_REPOSO);
+  }
+
+  if (estadoTeclado == TECLADO_REPOSO) {
+    if (tecla == 'A') {
+      estadoTeclado = TECLADO_INGRESO_PROFE;
+      bufferTeclado = "";
+      beep(35, 1);
+      mostrarLcdEstadoReposo();
+      return;
+    }
+
+    if (tecla == 'B') {
+      if (!claseActiva) {
+        indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
+      } else {
+        claseActivaSegundaPasada = !claseActivaSegundaPasada;
+        Serial.printf("[CLASE] Modo cambiado a %s.\n",
+                      claseActivaSegundaPasada ? "2DA PASADA" : "1RA PASADA");
+        indicarAvisoTemporal(
+            claseActivaSegundaPasada ? "MODO 2DA PASADA" : "MODO 1RA PASADA",
+            claseActivaMateria,
+            false);
+      }
+      return;
+    }
+
+    if (tecla == 'D') {
+      if (!claseActiva) {
+        indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
+      } else {
+        estadoTeclado = TECLADO_CERRAR_CLASE;
+        bufferTeclado = "";
+        beep(35, 1);
+        mostrarLcdEstadoReposo();
+      }
+      return;
+    }
+
+    if (tecla >= '0' && tecla <= '9') {
+      if (!claseActiva) {
+        // Bloqueo estricto: sin clase activa no se admite acceso por teclado
+        indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
+      } else {
+        estadoTeclado = TECLADO_INGRESO_ALUMNO;
+        bufferTeclado = String(tecla);
+        beep(20, 1);
+        mostrarLcdEstadoReposo();
+      }
+      return;
+    }
+
+    beep(20, 1);
+    mostrarLcdEstadoReposo();
+    return;
+  }
+
+  // Estados de captura: TECLADO_INGRESO_PROFE, TECLADO_INGRESO_ALUMNO, TECLADO_CERRAR_CLASE
+  if (tecla == 'C') {
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+    beep(25, 1);
+    mostrarLcdEstadoReposo();
+    return;
+  }
+
+  if (tecla == '*') {
+    if (bufferTeclado.length() > 0) {
+      bufferTeclado.remove(bufferTeclado.length() - 1);
+    }
+    if (estadoTeclado == TECLADO_INGRESO_ALUMNO && bufferTeclado.length() == 0) {
+      estadoTeclado = TECLADO_REPOSO;
+    }
+    beep(20, 1);
+    mostrarLcdEstadoReposo();
+    return;
+  }
+
+  if (tecla >= '0' && tecla <= '9') {
+    if (bufferTeclado.length() < MAX_INPUT_TECLADO) {
+      bufferTeclado += tecla;
+      beep(20, 1);
+    } else {
+      beep(70, 2);
+    }
+    mostrarLcdEstadoReposo();
+    return;
+  }
+
+  if (tecla == '#') {
+    if (bufferTeclado.length() == 0) {
+      beep(70, 2);
+      mostrarLcdEstadoReposo();
+      return;
+    }
+
+    String codigoCapturado = bufferTeclado;
+    EstadoTeclado accion = estadoTeclado;
+    bufferTeclado = "";
+    estadoTeclado = TECLADO_REPOSO;
+
+    if (accion == TECLADO_INGRESO_PROFE) {
+      ejecutarInicioClase(codigoCapturado, "");
+    } else if (accion == TECLADO_CERRAR_CLASE) {
+      ejecutarCierreClase(codigoCapturado, "");
+    } else if (accion == TECLADO_INGRESO_ALUMNO) {
+      ejecutarAsistenciaMatricula(codigoCapturado);
+    }
+    return;
+  }
+
+  // Ignorar otras letras (A/B/D) durante captura para evitar salidas accidentales
+  beep(60, 2);
+#endif
 }
 
 // =============================================================
@@ -952,8 +1570,34 @@ void mostrarLcdEstadoReposo() {
     mostrarLcd("SIN WIFI", "RECONECTANDO...");
   } else if (!servidorOnline) {
     mostrarLcd("SIN CONEXION", "SERVIDOR OFFLINE");
+  } else if (estadoTeclado == TECLADO_INGRESO_PROFE) {
+    if (bufferTeclado.length() == 0) {
+      mostrarLcd("INICIAR CLASE", "NO.EMP:# O QR");
+    } else {
+      mostrarLcd("INICIAR CLASE", formatearBufferLcd(bufferTeclado), false);
+    }
+  } else if (estadoTeclado == TECLADO_CERRAR_CLASE) {
+    if (bufferTeclado.length() == 0) {
+      mostrarLcd("CERRAR CLASE", "NO.EMP:# O QR");
+    } else {
+      mostrarLcd("CERRAR CLASE", formatearBufferLcd(bufferTeclado), false);
+    }
+  } else if (estadoTeclado == TECLADO_INGRESO_ALUMNO) {
+    String titulo = claseActivaSegundaPasada ? "P2 MATRICULA:" : "P1 MATRICULA:";
+    if (bufferTeclado.length() == 0) {
+      mostrarLcd(titulo, "DIGITE Y [#]");
+    } else {
+      mostrarLcd(titulo, formatearBufferLcd(bufferTeclado), false);
+    }
+  } else if (claseActiva) {
+    String prefijo = claseActivaSegundaPasada ? "P2:" : "P1:";
+    mostrarLcd(prefijo + claseActivaMateria, "MATRICULA# O QR");
   } else {
+#if KEYPAD_ENABLED
+    mostrarLcd("CONTROL+ ACCESO", "QR O [A] CLASE");
+#else
     mostrarLcd("CONTROL+ ACCESO", "ESCANEE SU QR...");
+#endif
   }
 }
 
@@ -982,8 +1626,10 @@ void inicializarIndicadores() {
   pinMode(LED_ROJO, OUTPUT);
 
   digitalWrite(BUZZER_PIN, LOW);
-  pinMode(LED_ESTADO, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+
   digitalWrite(LED_ESTADO, LOW);
+  pinMode(LED_ESTADO, OUTPUT);
 
   if (RELAY_PIN >= 0) {
     digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? LOW : HIGH);
@@ -1043,16 +1689,21 @@ void activarRelevador() {
   digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? LOW : HIGH);
 }
 
-void indicarAccesoConcedido(const String& tipo, const String& categoria) {
-  Serial.printf("[ACCESO] CONCEDIDO | tipo=%s | categoria=%s\n",
+void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno) {
+  Serial.printf("[ACCESO] CONCEDIDO | tipo=%s | categoria=%s | alumno=%s\n",
                 tipo.length() > 0 ? tipo.c_str() : "entrada",
-                categoria.length() > 0 ? categoria.c_str() : "-");
+                categoria.length() > 0 ? categoria.c_str() : "-",
+                alumno.length() > 0 ? alumno.c_str() : "-");
   digitalWrite(BUZZER_PIN, LOW);
   unsigned long inicioMs = millis();
   setIndicadoresVerdeRojo(true, false);
 
   if (categoria == "asistencia_clase") {
-    mostrarLcd("\x01 ASISTENCIA OK", "CLASE REGISTRADA");
+    if (alumno.length() > 0) {
+      mostrarLcd(String("\x01 ") + alumno, claseActivaSegundaPasada ? "2DA PASADA OK" : "ASISTENCIA OK");
+    } else {
+      mostrarLcd("\x01 ASISTENCIA OK", "CLASE REGISTRADA");
+    }
   } else if (categoria == "acceso_visita" && tipo == "salida") {
     mostrarLcd("\x01 VISITA OK", "ACCESO FINALIZO");
   } else if (categoria == "acceso_visita") {
@@ -1080,10 +1731,14 @@ void indicarAccesoConcedido(const String& tipo, const String& categoria) {
   indicadorApagarEnMs = finProgramado;
 }
 
-void indicarReboteLector() {
-  Serial.println("[ACCESO] REBOTE_LECTOR (anti-rebote servidor) — espera un momento.");
+void indicarReboteLector(const String& detalle) {
+  Serial.println("[ACCESO] REBOTE_LECTOR (anti-rebote / pase duplicado) — espera un momento.");
   digitalWrite(BUZZER_PIN, LOW);
-  mostrarLcd("ESPERE UN POCO", "QR YA ESCANEADO");
+  if (detalle.length() > 0) {
+    mostrarLcd("\x02 YA REGISTRADO", detalle);
+  } else {
+    mostrarLcd("ESPERE UN POCO", "QR YA ESCANEADO");
+  }
 
   if (INDICADOR_ES_RELE) {
     // Evita conmutar el relé cada 80 ms: deja el foco rojo fijo brevemente
@@ -1105,9 +1760,10 @@ void indicarReboteLector() {
   }
 }
 
-void indicarAccesoDenegado(const String& motivo) {
-  Serial.printf("[ACCESO] DENEGADO | motivo=%s\n",
-                motivo.length() > 0 ? motivo.c_str() : "desconocido");
+void indicarAccesoDenegado(const String& motivo, const String& categoria) {
+  Serial.printf("[ACCESO] DENEGADO | motivo=%s | categoria=%s\n",
+                motivo.length() > 0 ? motivo.c_str() : "desconocido",
+                categoria.length() > 0 ? categoria.c_str() : "-");
   digitalWrite(BUZZER_PIN, LOW);
   unsigned long inicioMs = millis();
   setIndicadoresVerdeRojo(false, true);
@@ -1123,9 +1779,9 @@ void indicarAccesoDenegado(const String& motivo) {
   } else if (motivo == "usuario_inactivo") {
     mostrarLcd("\x02 ACCESO DENEG.", "CUENTA INACTIVA");
   } else if (motivo == "zona_no_autorizada") {
-    mostrarLcd("\x02 ACCESO DENEG.", "ZONA RESTRINGIDA");
+    mostrarLcd("\x02 ACCESO DENEG.", categoria == "asistencia_clase" ? "SOLO ALUMNOS" : "ZONA RESTRINGIDA");
   } else if (motivo == "no_encontrado") {
-    mostrarLcd("\x02 ACCESO DENEG.", "QR NO VALIDO");
+    mostrarLcd("\x02 ACCESO DENEG.", categoria == "asistencia_clase" ? "MATRICULA INV." : "QR NO VALIDO");
   } else if (motivo == "no_inscrito_clase") {
     mostrarLcd("\x02 ACCESO DENEG.", "NO INSCRITO");
   } else if (motivo == "sin_reserva_activa") {
@@ -1143,6 +1799,16 @@ void indicarAccesoDenegado(const String& motivo) {
   }
   indicadorActivo = true;
   indicadorApagarEnMs = finProgramado;
+}
+
+void indicarAvisoTemporal(const String& linea1, const String& linea2, bool enRojo) {
+  digitalWrite(BUZZER_PIN, LOW);
+  unsigned long inicioMs = millis();
+  setIndicadoresVerdeRojo(false, enRojo ? true : MODO_SEMAFORO_REPOSO);
+  mostrarLcd(linea1, linea2);
+  beep(enRojo ? 70 : 45, 2);
+  indicadorActivo = true;
+  indicadorApagarEnMs = inicioMs + FOCO_AVISO_MS;
 }
 
 void indicarErrorConMensaje(const String& linea1, const String& linea2) {
