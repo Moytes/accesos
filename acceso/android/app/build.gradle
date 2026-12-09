@@ -2,7 +2,8 @@ plugins {
     id "com.android.application"
     id "kotlin-android"
     id "dev.flutter.flutter-gradle-plugin"
-    id "com.google.gms.google-services"
+    // Desactivado temporalmente mientras no exista google-services.json (ENABLE_PUSH=false)
+    // id "com.google.gms.google-services"
 }
 
 android {
