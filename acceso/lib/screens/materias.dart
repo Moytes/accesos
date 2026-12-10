@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import '../service/api_result.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
-import '../widgets/common_widgets.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
 import 'asistencias_materias_screen.dart';
 
+/// Materias (clases) de un grupo. Con [soloLectura] (Tutor) la asistencia se
+/// abre en modo consulta.
 class MateriasScreen extends StatefulWidget {
   final String grupo;
 
@@ -22,10 +27,7 @@ class MateriasScreen extends StatefulWidget {
 
 class _MateriasScreenState extends State<MateriasScreen> {
   final ApiService _apiService = ApiService();
-  List<Map<String, dynamic>> _materias = [];
-  bool _isLoading = true;
-  bool _fromCache = false;
-  String? _errorMessage;
+  ApiResult<List<Map<String, dynamic>>>? _result; // null = cargando
 
   @override
   void initState() {
@@ -34,320 +36,110 @@ class _MateriasScreenState extends State<MateriasScreen> {
   }
 
   Future<void> _loadMaterias() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
+    if (mounted) setState(() => _result = null);
     final r = await _apiService.getMateriasByGrupoResult(widget.grupo);
     if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-      if (r.data != null) {
-        _materias = r.data!;
-        _fromCache = r.fromCache;
-      } else {
-        _errorMessage = r.userMessage;
-      }
-    });
+    setState(() => _result = r);
   }
 
   @override
   Widget build(BuildContext context) {
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: const Color(0xFFE8E8E8),
-        appBar: AppBar(
-          title: Text(
-            'Materias - Grupo ${widget.grupo}',
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          backgroundColor: const Color(0xFF004C8C),
-          elevation: 0,
-          iconTheme: const IconThemeData(color: Colors.white),
-        ),
-        body: Column(
-          children: [
-            if (_fromCache) const CacheNoticeBar(),
-            // Header con información del grupo
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF004C8C),
-                    Color(0xFF4A9FD8),
-                  ],
-                ),
-              ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.menu_book,
-                    color: Colors.white,
-                    size: 50,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Grupo ${widget.grupo}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFB800),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${_materias.length} ${_materias.length == 1 ? 'Materia' : 'Materias'}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Lista de materias
-            Expanded(
-              child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFF004C8C),
-                      ),
-                    )
-                  : _errorMessage != null
-                      ? Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.error_outline,
-                                size: 60,
-                                color: Colors.red,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: _loadMaterias,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF004C8C),
-                                ),
-                                child: const Text('Reintentar'),
-                              ),
-                            ],
-                          ),
-                        )
-                      : _materias.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.book_outlined,
-                                    size: 80,
-                                    color: Colors.grey[400],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'No hay materias registradas',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: Colors.grey[600],
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'para este grupo',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey[500],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: _loadMaterias,
-                                    icon: const Icon(Icons.refresh),
-                                    label: const Text('Reintentar'),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : RefreshIndicator(
-                              onRefresh: _loadMaterias,
-                              color: const Color(0xFF004C8C),
-                              child: ListView.builder(
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _materias.length,
-                                itemBuilder: (context, index) {
-                                  final materia = _materias[index];
-                                  return _buildMateriaCard(materia);
-                                },
-                              ),
-                            ),
+        appBar: AppTopBar(
+          title: 'Materias',
+          subtitle: 'Grupo ${widget.grupo}',
+          actions: [
+            AppAction(
+              icon: Icons.refresh,
+              label: 'Actualizar',
+              onPressed: _loadMaterias,
             ),
           ],
+        ),
+        body: AsyncView<List<Map<String, dynamic>>>(
+          result: _result,
+          onRetry: _loadMaterias,
+          emptyIcon: Icons.menu_book_outlined,
+          emptyTitle: 'Este grupo no tiene materias registradas',
+          builder: (context, materias) => RefreshIndicator(
+            semanticsLabel: 'Actualizar',
+            onRefresh: _loadMaterias,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                ContentFrame(
+                  child: Column(
+                    children: [
+                      SectionHeader(
+                        title:
+                            '${materias.length} ${materias.length == 1 ? 'materia' : 'materias'}',
+                        subtitle: widget.soloLectura ? 'Solo consulta' : null,
+                      ),
+                      for (final m in materias) _tarjeta(context, m, sem),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
- Widget _buildMateriaCard(Map<String, dynamic> materia) {
-  return GestureDetector(
-    onTap: () {
-      // Navegar a la pantalla de asistencias
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => AsistenciasMateriasScreen(
-            claseId: materia['id'],
-            nombreMateria: materia['nombre'] ?? 'Materia',
-            grupo: widget.grupo,
-            soloLectura: widget.soloLectura,
-          ),
-        ),
-      );
-    },
-    child: Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF004C8C).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.book,
-                    color: Color(0xFF004C8C),
-                    size: 24,
-                  ),
+  Widget _tarjeta(
+    BuildContext context,
+    Map<String, dynamic> m,
+    AppSemanticColors sem,
+  ) {
+    final horario = (m['horario'] ?? '').toString();
+    final salonHoy = (m['salon_hoy'] ?? '').toString();
+    final subtitulo = [
+      (m['profesor_nombre'] ?? 'Sin profesor').toString(),
+      if (horario.isNotEmpty) horario,
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          AppListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: (m['nombre'] ?? 'Sin nombre').toString(),
+            subtitle: subtitulo,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AsistenciasMateriasScreen(
+                  claseId: '${m['id']}',
+                  nombreMateria: (m['nombre'] ?? 'Materia').toString(),
+                  grupo: widget.grupo,
+                  soloLectura: widget.soloLectura,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        materia['nombre'] ?? 'Sin nombre',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF004C8C),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.arrow_forward_ios,
-                  color: Color(0xFF004C8C),
-                  size: 18,
-                ),
-              ],
+              ),
             ),
-            const Divider(height: 20),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person,
-                  size: 16,
-                  color: Color(0xFF4A9FD8),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    materia['profesor_nombre'] ?? 'Sin profesor',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF4A9FD8),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if ((materia['horario'] ?? '').toString().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(
+          ),
+          if (salonHoy.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+              child: Row(
                 children: [
-                  Icon(Icons.schedule, size: 15, color: Colors.grey[600]),
-                  const SizedBox(width: 6),
+                  Icon(Icons.meeting_room_outlined, color: sem.retardoAccent),
+                  const SizedBox(width: AppSpacing.xs),
                   Expanded(
-                    child: Text(
-                      materia['horario'].toString(),
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey[700]),
-                    ),
+                    child: Text('Cambio de aula hoy: $salonHoy',
+                        style: Theme.of(context).textTheme.labelLarge),
                   ),
                 ],
               ),
-            ],
-            if ((materia['salon_hoy'] ?? '').toString().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3CD),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Cambio de aula hoy: ${materia['salon_hoy']}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFB26A00),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
-}

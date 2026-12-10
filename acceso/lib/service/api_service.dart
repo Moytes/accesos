@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
+import '../models/alumno_riesgo.dart';
 import '../models/lista_asistencia_archivo.dart';
 import '../models/tema_clase.dart';
 import 'api_client.dart';
@@ -73,7 +74,8 @@ class ApiService {
       return fallback;
     } catch (e) {
       debugPrint('ApiService GET fallback ($path): $e');
-      if (ApiClient.isConnectivityError(e) || !ConnectivityService().isOnline.value) {
+      if (ApiClient.isConnectivityError(e) ||
+          !ConnectivityService().isOnline.value) {
         lastError = 'Sin conexión al servidor';
         final cached = await _cache.readJson<dynamic>(cacheKey, maxAge: maxAge);
         if (cached != null) {
@@ -156,8 +158,8 @@ class ApiService {
     String? dedupeKey,
   }) async {
     try {
-      final response =
-          await _client.sendDynamic(method, path, body: body, includeAuth: true);
+      final response = await _client.sendDynamic(method, path,
+          body: body, includeAuth: true);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         for (final p in invalidate) {
           await _cache.invalidatePrefix(p);
@@ -671,8 +673,7 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<List<Map<String, dynamic>>> getMateriasByProfesor(
-          String profesorId) =>
+  Future<List<Map<String, dynamic>>> getMateriasByProfesor(String profesorId) =>
       _getWithOfflineCache(
         cacheKey: 'acad_prof_materias_$profesorId',
         path: '/academico/profesores/$profesorId/materias',
@@ -750,6 +751,17 @@ class ApiService {
         parser: _asMapList,
       );
 
+  /// Alumnos activos de los grupos del tutor con asistencia < [umbral] % (solo lectura).
+  Future<ApiResult<List<AlumnoEnRiesgo>>> getAlertasFaltasTutorResult(
+    String tutorId, {
+    int umbral = 80,
+  }) =>
+      _getResult<List<AlumnoEnRiesgo>>(
+        cacheKey: 'acad_tutor_alertas_${tutorId}_$umbral',
+        path: '/academico/tutores/$tutorId/alertas-faltas?umbral=$umbral',
+        parser: (d) => _asMapList(d).map(AlumnoEnRiesgo.fromJson).toList(),
+      );
+
   Future<ApiResult<List<Map<String, dynamic>>>> getMateriasByGrupoResult(
     String grupo,
   ) =>
@@ -813,8 +825,7 @@ class ApiService {
       parser: (raw) {
         final data = Map<String, dynamic>.from(raw as Map);
         if (data['success'] == true) {
-          final rawEst =
-              (data['estadisticas'] as Map<String, dynamic>?) ?? {};
+          final rawEst = (data['estadisticas'] as Map<String, dynamic>?) ?? {};
           final rawPatron =
               (data['patronSemanal'] as Map<String, dynamic>?) ?? {};
           final Map<String, double> patronSemanal = {};
@@ -1006,7 +1017,8 @@ class ApiService {
       final resp = await _client.post(
         '/academico/materias',
         body: {
-          if (codigo != null && codigo.trim().isNotEmpty) 'codigo': codigo.trim(),
+          if (codigo != null && codigo.trim().isNotEmpty)
+            'codigo': codigo.trim(),
           'nombre': nombre.trim(),
           if (profesorTitularId != null && profesorTitularId.isNotEmpty)
             'profesorTitularId': profesorTitularId,
@@ -1040,7 +1052,8 @@ class ApiService {
           'grupoId': grupoId,
           'profesorId': profesorId,
           if (periodoId != null && periodoId.isNotEmpty) 'periodoId': periodoId,
-          if (codigo != null && codigo.trim().isNotEmpty) 'codigo': codigo.trim(),
+          if (codigo != null && codigo.trim().isNotEmpty)
+            'codigo': codigo.trim(),
         },
       );
       if (resp.statusCode == 201 || resp.statusCode == 200) {
@@ -1304,7 +1317,8 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<List<Map<String, dynamic>>> getJustificantesByTutor(String tutorId) async {
+  Future<List<Map<String, dynamic>>> getJustificantesByTutor(
+      String tutorId) async {
     final r = await getJustificantesByTutorResult(tutorId);
     _legacy(r);
     return r.data ?? const [];
@@ -1375,8 +1389,7 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<int> getClaseIdAndCount(String materiaId) =>
-      _getWithOfflineCache<int>(
+  Future<int> getClaseIdAndCount(String materiaId) => _getWithOfflineCache<int>(
         cacheKey: 'just_mat_count_$materiaId',
         path: '/justificantes/materia/$materiaId/count',
         parser: (d) => (d['count'] as num?)?.toInt() ?? 0,
@@ -1460,7 +1473,8 @@ class ApiService {
         dedupeKey: 'just_det_$detalleId',
       );
 
-  Future<List<Map<String, dynamic>>> getFaltasAgrupadasPorFecha(String userId) =>
+  Future<List<Map<String, dynamic>>> getFaltasAgrupadasPorFecha(
+          String userId) =>
       _getWithOfflineCache<List<Map<String, dynamic>>>(
         cacheKey: 'just_faltas_grp_$userId',
         path: '/justificantes/alumno/$userId/faltas-agrupadas',
@@ -1578,8 +1592,7 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<List<Map<String, dynamic>>> getSalonesLibres() =>
-      _getWithOfflineCache(
+  Future<List<Map<String, dynamic>>> getSalonesLibres() => _getWithOfflineCache(
         cacheKey: 'salones_estado_libres',
         path: '/salones/estado?soloLibres=true',
         parser: _asMapList,
@@ -1593,10 +1606,12 @@ class ApiService {
   }) async {
     final params = <String>['soloLibres=$soloLibres'];
     if (desde != null) {
-      params.add('desde=${Uri.encodeQueryComponent(desde.toUtc().toIso8601String())}');
+      params.add(
+          'desde=${Uri.encodeQueryComponent(desde.toUtc().toIso8601String())}');
     }
     if (hasta != null) {
-      params.add('hasta=${Uri.encodeQueryComponent(hasta.toUtc().toIso8601String())}');
+      params.add(
+          'hasta=${Uri.encodeQueryComponent(hasta.toUtc().toIso8601String())}');
     }
     final q = params.join('&');
     try {
@@ -1848,7 +1863,8 @@ class ApiService {
     if (tipo != null && tipo.isNotEmpty) {
       params['tipo'] = tipo;
     }
-    final query = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    final query =
+        params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
     return _getWithOfflineCache(
       cacheKey:
           'anuncios_profesor_${profesorId}_${materiaId ?? ''}_${claseId ?? ''}_${grupo ?? ''}_${tipo ?? ''}',
@@ -2063,7 +2079,8 @@ class ApiService {
           if (imagenUrl != null && imagenUrl.isNotEmpty) 'imagenUrl': imagenUrl,
           'categoria': categoria,
           'activo': activo,
-          if (activo) 'fechaPublicacion': DateTime.now().toUtc().toIso8601String(),
+          if (activo)
+            'fechaPublicacion': DateTime.now().toUtc().toIso8601String(),
         },
       );
       if (resp.statusCode == 201 || resp.statusCode == 200) {
@@ -2454,7 +2471,8 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<int> confirmarSincronizacionLizard(List<String> calificacionIds) async {
+  Future<int> confirmarSincronizacionLizard(
+      List<String> calificacionIds) async {
     lastError = null;
     try {
       final resp = await _client.post(

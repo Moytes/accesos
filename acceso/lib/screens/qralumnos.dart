@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../service/api_service.dart';
 import '../service/connectivity_service.dart';
@@ -7,6 +9,9 @@ import '../service/screen_security_service.dart';
 import '../service/session_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
 /// Convierte un código de rol del backend a etiqueta legible en español.
@@ -194,7 +199,8 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
       if (code != null && code.isNotEmpty) {
         setState(() {
           _qrCodeData = code;
-          _expiresAt = expiresAt ?? DateTime.now().add(Duration(seconds: safeSeconds));
+          _expiresAt =
+              expiresAt ?? DateTime.now().add(Duration(seconds: safeSeconds));
           _remainingSeconds = safeSeconds;
           _qrExpirado = false;
           _errorMessage = null;
@@ -260,20 +266,50 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
     return '$mins:$secs';
   }
 
+  bool get _esProfesor {
+    final rol = (SessionService().rol ?? _userData?['rol']?.toString() ?? '')
+        .trim()
+        .toLowerCase();
+    return rol == 'profesor';
+  }
+
+  String get _tituloQr =>
+      _esProfesor ? 'QR para iniciar o cerrar clase' : 'QR para pase de lista';
+
+  String get _instruccionesQr => _esProfesor
+      ? 'Escanéalo en el lector del salón para iniciar tu clase y de nuevo para cerrarla. Cada escaneo usa un QR nuevo; caduca automáticamente y nunca se almacena localmente.'
+      : 'Úsalo solo en el lector del salón con la clase iniciada: escanéalo al entrar (primeros 5 minutos) y de nuevo al salir (últimos 5 minutos). Cada escaneo usa un QR nuevo; caduca automáticamente y nunca se almacena localmente.';
+
+  /// Etiqueta accesible de la cuenta regresiva (se actualiza en pasos para no
+  /// saturar al lector de pantalla).
+  String get _vigenciaSemantica {
+    if (_qrExpirado || _remainingSeconds <= 0) return 'El QR expiró';
+    if (_remainingSeconds > 60) {
+      return 'Vigencia: ${(_remainingSeconds / 60).ceil()} minutos';
+    }
+    return 'Quedan ${((_remainingSeconds / 10).ceil()) * 10} segundos de vigencia';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final nombre = _userData?['nombre']?.toString() ??
         SessionService().nombre ??
         'Usuario';
-    final rolPrincipal = _userData?['rol']?.toString() ??
-        SessionService().rol ??
-        'alumno';
+    final rolPrincipal =
+        _userData?['rol']?.toString() ?? SessionService().rol ?? 'alumno';
     final matricula = _userData?['matricula']?.toString();
     final numeroEmpleado = _userData?['numero_empleado']?.toString() ??
         _userData?['numeroEmpleado']?.toString();
     final grupo = _userData?['grupo']?.toString();
-    final imagenUrl = _userData?['imagen_url']?.toString() ??
-        SessionService().imagenUrl;
+    final imagenUrl =
+        _userData?['imagen_url']?.toString() ?? SessionService().imagenUrl;
+    final idLine = (matricula != null && matricula.trim().isNotEmpty)
+        ? 'Matrícula: $matricula'
+        : ((numeroEmpleado != null && numeroEmpleado.trim().isNotEmpty)
+            ? 'No. Empleado: $numeroEmpleado'
+            : null);
 
     return SessionWrapper(
       child: PopScope(
@@ -284,472 +320,333 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
           }
         },
         child: Scaffold(
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.primary,
-                  AppColors.accentBlue,
-                  AppColors.qrGradientBottom,
-                ],
+          backgroundColor: scheme.surfaceContainerLow,
+          appBar: AppTopBar(
+            title: 'CONTROL+',
+            actions: [
+              AppAction(
+                icon: Icons.refresh,
+                label: 'Renovar QR',
+                onPressed: _isRegenerating ? () {} : _regenerarQR,
               ),
-            ),
-            child: SafeArea(
-              child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              Container(
+            ],
+          ),
+          body: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  child: ContentFrame(
+                    form: true,
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.xxs + 2,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: scheme.surfaceContainer,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.xl),
                                 ),
-                                child: IconButton(
-                                  icon: const Icon(
-                                    Icons.arrow_back_ios_new,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                  onPressed: () => Navigator.of(context).pop(),
-                                ),
-                              ),
-                              const Spacer(),
-                              const Text(
-                                'CONTROL+',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: IconButton(
-                                  tooltip: 'Renovar QR',
-                                  icon: _isRegenerating
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.refresh,
-                                          color: Colors.white,
-                                        ),
-                                  onPressed:
-                                      _isRegenerating ? null : _regenerarQR,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          // Tarjeta blanca principal del pase QR
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(22),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(24),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.22),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              children: [
-                                // Sello de protección contra capturas
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surfaceSoftBlue,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: AppColors.primary.withOpacity(0.2),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.verified_user,
-                                        size: 16,
-                                        color: AppColors.primary,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.verified_user,
+                                        size: 16, color: scheme.secondary),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Flexible(
+                                      child: Text(
                                         'Pantalla protegida contra capturas',
-                                        style: TextStyle(
-                                          color: AppColors.primaryDark,
-                                          fontSize: 12,
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: scheme.primary,
                                           fontWeight: FontWeight.w600,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'QR para pase de lista',
-                                  style: TextStyle(
-                                    color: AppColors.primaryDark,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                // Perfil breve
-                                Row(
-                                  children: [
-                                    ClipOval(
-                                      child: SizedBox(
-                                        width: 56,
-                                        height: 56,
-                                        child: SafeNetworkImage(
-                                          url: imagenUrl,
-                                          width: 56,
-                                          height: 56,
-                                          fallback: CircleAvatar(
-                                            radius: 28,
-                                            backgroundColor:
-                                                AppColors.primaryDark,
-                                            child: Text(
-                                              nombre.isNotEmpty
-                                                  ? nombre[0].toUpperCase()
-                                                  : 'U',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 22,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            nombre,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.primaryDark,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 4,
-                                            children: [
-                                              _badgeChip(
-                                                formatRoleLabel(rolPrincipal),
-                                                AppColors.primary,
-                                              ),
-                                              if (grupo != null &&
-                                                  grupo.trim().isNotEmpty)
-                                                _badgeChip(
-                                                  'Grupo $grupo',
-                                                  AppColors.accentBlue,
-                                                ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          if (matricula != null &&
-                                              matricula.trim().isNotEmpty)
-                                            Text(
-                                              'Matrícula: $matricula',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: Colors.grey[700],
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            )
-                                          else if (numeroEmpleado != null &&
-                                              numeroEmpleado.trim().isNotEmpty)
-                                            Text(
-                                              'No. Empleado: $numeroEmpleado',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: Colors.grey[700],
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 20),
-                                // Área protegida del QR
-                                ValueListenableBuilder<bool>(
-                                  valueListenable: _screenSecurity.isCaptured,
-                                  builder: (context, isCaptured, _) {
-                                    if (isCaptured || _isPaused) {
-                                      return _buildSecurityShieldBox();
-                                    }
-                                    if (_errorMessage != null ||
-                                        _qrCodeData == null) {
-                                      return _buildErrorOrOfflineBox();
-                                    }
-                                    return Column(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                            border: Border.all(
-                                              color: _qrExpirado
-                                                  ? AppColors.dangerRed
-                                                  : AppColors.primary
-                                                      .withOpacity(0.25),
-                                              width: 2,
-                                            ),
-                                          ),
-                                          child: _qrExpirado
-                                              ? SizedBox(
-                                                  width: 220,
-                                                  height: 220,
-                                                  child: Center(
-                                                    child: Column(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        const Icon(
-                                                          Icons.timer_off,
-                                                          color: AppColors
-                                                              .dangerRed,
-                                                          size: 46,
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 10,
-                                                        ),
-                                                        const Text(
-                                                          'QR Expirado',
-                                                          style: TextStyle(
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            color: AppColors
-                                                                .dangerRed,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 8,
-                                                        ),
-                                                        ElevatedButton(
-                                                          onPressed:
-                                                              _regenerarQR,
-                                                          style: ElevatedButton
-                                                              .styleFrom(
-                                                            backgroundColor:
-                                                                AppColors
-                                                                    .primary,
-                                                            foregroundColor:
-                                                                Colors.white,
-                                                          ),
-                                                          child: const Text(
-                                                            'Generar nuevo',
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                )
-                                              : QrImageView(
-                                                  data: _qrCodeData!,
-                                                  version: QrVersions.auto,
-                                                  size: 228,
-                                                  eyeStyle: const QrEyeStyle(
-                                                    eyeShape:
-                                                        QrEyeShape.square,
-                                                    color:
-                                                        AppColors.primaryDark,
-                                                  ),
-                                                  dataModuleStyle:
-                                                      const QrDataModuleStyle(
-                                                    dataModuleShape:
-                                                        QrDataModuleShape
-                                                            .square,
-                                                    color: Color(0xFF0A1F38),
-                                                  ),
-                                                ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 10,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: _remainingSeconds <= 30
-                                                ? const Color(0xFFFFEBEE)
-                                                : AppColors.surfaceSoftBlue,
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                          ),
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(
-                                                Icons.schedule,
-                                                size: 18,
-                                                color: _remainingSeconds <= 30
-                                                    ? AppColors.dangerRed
-                                                    : AppColors.primary,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                'Vigencia: ${_formatDuration(_remainingSeconds)}',
-                                                style: TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: _remainingSeconds <= 30
-                                                      ? AppColors.dangerRed
-                                                      : AppColors.primaryDark,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    );
-                                  },
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                _tituloQr,
+                                textAlign: TextAlign.center,
+                                style: textTheme.titleLarge?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w800,
                                 ),
-                                const SizedBox(height: 18),
-                                Text(
-                                  'Úsalo solo en el lector del salón con la clase iniciada: escanéalo al entrar (primeros 5 minutos) y de nuevo al salir (últimos 5 minutos). Cada escaneo usa un QR nuevo; caduca automáticamente y nunca se almacena localmente.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: Colors.grey[600],
-                                    height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
+                              children: [
+                                ClipOval(
+                                  child: SizedBox(
+                                    width: 56,
+                                    height: 56,
+                                    child: SafeNetworkImage(
+                                      url: imagenUrl,
+                                      width: 56,
+                                      height: 56,
+                                      fallback: CircleAvatar(
+                                        radius: 28,
+                                        backgroundColor: scheme.primary,
+                                        child: Text(
+                                          nombre.isNotEmpty
+                                              ? nombre[0].toUpperCase()
+                                              : 'U',
+                                          style: textTheme.titleLarge?.copyWith(
+                                              color: scheme.onPrimary),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(height: 14),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed:
-                                        _isRegenerating ? null : _regenerarQR,
-                                    icon: const Icon(Icons.qr_code_2),
-                                    label: Text(
-                                      _isRegenerating
-                                          ? 'Generando QR...'
-                                          : 'Generar nuevo QR',
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.primaryDark,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 14,
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        nombre,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.titleMedium
+                                            ?.copyWith(color: scheme.primary),
                                       ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
+                                      const SizedBox(height: AppSpacing.xxs),
+                                      Wrap(
+                                        spacing: AppSpacing.xs,
+                                        runSpacing: AppSpacing.xxs,
+                                        children: [
+                                          _badgeChip(
+                                              formatRoleLabel(rolPrincipal)),
+                                          if (grupo != null &&
+                                              grupo.trim().isNotEmpty)
+                                            _badgeChip('Grupo $grupo'),
+                                        ],
                                       ),
-                                    ),
+                                      if (idLine != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                              top: AppSpacing.xxs),
+                                          child: Text(idLine,
+                                              style: textTheme.bodyMedium),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: AppSpacing.lg),
+                            ValueListenableBuilder<bool>(
+                              valueListenable: _screenSecurity.isCaptured,
+                              builder: (context, isCaptured, _) {
+                                if (isCaptured || _isPaused) {
+                                  return _buildSecurityShieldBox();
+                                }
+                                if (_errorMessage != null ||
+                                    _qrCodeData == null) {
+                                  return _buildErrorOrOfflineBox();
+                                }
+                                return _buildQrBlock();
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              _instruccionesQr,
+                              textAlign: TextAlign.center,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            PrimaryButton(
+                              label: _isRegenerating
+                                  ? 'Generando QR...'
+                                  : 'Generar nuevo QR',
+                              icon: Icons.qr_code_2,
+                              expand: true,
+                              loading: _isRegenerating,
+                              onPressed: _regenerarQR,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-            ),
-          ),
+                  ),
+                ),
         ),
       ),
     );
   }
 
-  Widget _badgeChip(String label, Color color) {
+  /// QR adaptativo: tamaño = min(70 % del ancho disponible, 320).
+  Widget _buildQrBlock() {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    final urgente = _remainingSeconds <= 30;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final side = math.min(c.maxWidth * 0.7, 320.0);
+        return Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(
+                  color: _qrExpirado ? scheme.error : scheme.outlineVariant,
+                  width: 2,
+                ),
+              ),
+              child: _qrExpirado
+                  ? SizedBox(
+                      width: side,
+                      height: side,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.timer_off,
+                                  color: scheme.error, size: 46),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text('QR expirado',
+                                  style: textTheme.titleMedium
+                                      ?.copyWith(color: sem.onStatusText)),
+                              const SizedBox(height: AppSpacing.xs),
+                              SecondaryButton(
+                                label: 'Generar nuevo',
+                                onPressed: _regenerarQR,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  : Semantics(
+                      label: 'Código QR vigente',
+                      image: true,
+                      child: QrImageView(
+                        data: _qrCodeData!,
+                        version: QrVersions.auto,
+                        size: side,
+                        backgroundColor: Colors.white,
+                        eyeStyle: QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: scheme.primary,
+                        ),
+                        dataModuleStyle: QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Semantics(
+              liveRegion: true,
+              label: _vigenciaSemantica,
+              excludeSemantics: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: urgente ? sem.faltaAccent : scheme.outlineVariant,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      urgente ? Icons.warning_amber_rounded : Icons.schedule,
+                      size: 18,
+                      color: urgente ? sem.faltaAccent : scheme.secondary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
+                      child: Text(
+                        'Vigencia: ${_formatDuration(_remainingSeconds)}',
+                        style: textTheme.titleMedium
+                            ?.copyWith(color: sem.onStatusText),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _badgeChip(String label) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
       ),
     );
   }
 
   Widget _buildSecurityShieldBox() {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      width: 240,
-      height: 240,
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E0),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.warning, width: 2),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: sem.pendiente, width: 2),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.visibility_off,
-            color: AppColors.warning,
-            size: 52,
-          ),
-          const SizedBox(height: 12),
-          const Text(
+          Icon(Icons.visibility_off, color: sem.pendiente, size: 52),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
             'QR oculto por seguridad',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: AppColors.primaryDark,
-            ),
+            style: textTheme.titleMedium?.copyWith(color: sem.onStatusText),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             _isPaused
                 ? 'La vista se protegió al cambiar de aplicación.'
                 : 'Se detectó grabación o transmisión de pantalla activa. Deténla para ver tu QR.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: Colors.grey[800]),
+            style: textTheme.bodyMedium,
           ),
         ],
       ),
@@ -757,48 +654,48 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildErrorOrOfflineBox() {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    final textTheme = Theme.of(context).textTheme;
     final isOffline = !_connectivity.isOnline.value;
+    final accent = isOffline ? sem.pendiente : scheme.error;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: isOffline ? const Color(0xFFFFF8E1) : const Color(0xFFFFEBEE),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isOffline ? AppColors.warning : AppColors.dangerRed,
-        ),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: accent),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             isOffline ? Icons.wifi_off_rounded : Icons.error_outline,
-            color: isOffline ? AppColors.warning : AppColors.dangerRed,
+            color: accent,
             size: 46,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             isOffline
                 ? 'Sin conexión para emitir QR dinámico'
                 : 'No se pudo emitir el QR',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              color: AppColors.primaryDark,
-            ),
+            style: textTheme.titleMedium?.copyWith(color: sem.onStatusText),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             _errorMessage ??
                 'Por seguridad, los códigos QR dinámicos no se guardan en caché offline. Tus asistencias, kárdex y citas guardadas siguen disponibles.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey[800]),
+            style: textTheme.bodyMedium,
           ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
+          const SizedBox(height: AppSpacing.sm),
+          SecondaryButton(
+            label: 'Reintentar',
+            icon: Icons.refresh,
             onPressed: _isRegenerating ? null : _regenerarQR,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Reintentar'),
           ),
         ],
       ),
@@ -883,8 +780,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
     if (!mounted) return;
 
     if (res != null) {
-      final code =
-          (res['codigo'] ?? res['qr_codigo'] ?? res['id'])?.toString();
+      final code = (res['codigo'] ?? res['qr_codigo'] ?? res['id'])?.toString();
       final rawExp = res['expira_at'] ?? res['expiraAt'];
       final exp = rawExp != null
           ? DateTime.tryParse(rawExp.toString())?.toLocal()
@@ -961,7 +857,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                   widget.nombreMateria,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: AppFontSize.bodyLarge,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primaryDark,
                   ),
@@ -969,7 +865,9 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'Grupo ${widget.grupo}',
-                  style: TextStyle(color: Colors.grey[700], fontSize: 14),
+                  style: TextStyle(
+                      color: Colors.grey[700],
+                      fontSize: AppFontSize.bodyMedium),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -1037,7 +935,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                       return Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFF3E0),
+                          color: AppColors.surfaceSoftBlue,
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Column(
@@ -1096,7 +994,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                               ? 'Tiempo restante: ${_fmt(_remainingSeconds)}'
                               : 'QR expirado',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: AppFontSize.bodyLarge,
                             fontWeight: FontWeight.bold,
                             color: _remainingSeconds > 0
                                 ? AppColors.primaryDark

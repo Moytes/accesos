@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/app_permissions_service.dart';
 import '../service/connectivity_service.dart';
@@ -73,7 +74,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!_connectivity.isOnline.value) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Necesitas conexión a internet para subir tu foto de perfil.'),
+          content: Text(
+              'Necesitas conexión a internet para subir tu foto de perfil.'),
           backgroundColor: AppColors.warning,
         ),
       );
@@ -123,9 +125,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          allDevices
-              ? '¿Cerrar todas las sesiones?'
-              : '¿Cerrar sesión?',
+          allDevices ? '¿Cerrar todas las sesiones?' : '¿Cerrar sesión?',
         ),
         content: Text(
           allDevices
@@ -191,9 +191,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         SessionService().nombre ??
         'Usuario';
     final correo = _userData?['correo']?.toString() ?? 'No disponible';
-    final rolPrincipal = _userData?['rol']?.toString() ??
-        SessionService().rol ??
-        'alumno';
+    final rolPrincipal =
+        _userData?['rol']?.toString() ?? SessionService().rol ?? 'alumno';
     final matricula = _userData?['matricula']?.toString();
     final numeroEmpleado = (_userData?['numero_empleado'] ??
             _userData?['numeroEmpleado'] ??
@@ -207,157 +206,164 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
         body: RefreshIndicator(
           onRefresh: _cargarPerfil,
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 265,
-                  child: Stack(
-                    children: [
-                      SafeHeaderBanner(
-                        imageUrl: imagenUrl,
-                        height: 235,
-                        gradientColors: const [
-                          Color(0xD9003366),
-                          Color(0x99004C8C),
-                        ],
-                      ),
-                      SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.arrow_back_ios_new,
-                                  color: Colors.white,
-                                ),
-                                onPressed: () => Navigator.of(context).pop(),
-                              ),
-                              const SizedBox(width: 4),
-                              const Text(
-                                'Mi Perfil',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: const Text(
-                                  'CONTROL+',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    letterSpacing: 1.0,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 0,
+                child: Stack(
+                  children: [
+                    Positioned(
+                        top: 0,
                         left: 0,
                         right: 0,
-                        child: Center(
-                          child: Stack(
-                            children: [
-                              Container(
-                                width: 106,
-                                height: 106,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
+                        bottom: 30,
+                        child: SafeHeaderBanner(
+                          imageUrl: imagenUrl,
+                          height: 235,
+                          gradientColors: [
+                            AppColors.primaryDark.withValues(alpha: 0.85),
+                            AppColors.primary.withValues(alpha: 0.6),
+                          ],
+                        )),
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 130),
+                        child: SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  tooltip: 'Volver',
+                                  icon: const Icon(
+                                    Icons.arrow_back_ios_new,
                                     color: Colors.white,
-                                    width: 4,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.18),
-                                      blurRadius: 10,
-                                    ),
-                                  ],
+                                  onPressed: () => Navigator.of(context).pop(),
                                 ),
-                                child: ClipOval(
-                                  child: SafeNetworkImage(
-                                    url: imagenUrl,
-                                    width: 98,
-                                    height: 98,
-                                    fallback: Container(
-                                      color: AppColors.primaryDark,
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        nombre.isNotEmpty
-                                            ? nombre[0].toUpperCase()
-                                            : 'U',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 38,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                const SizedBox(width: 4),
+                                const Flexible(
+                                  child: Text(
+                                    'Mi Perfil',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: AppFontSize.titleLarge,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: const Text(
+                                    'CONTROL+',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: AppFontSize.bodySmall,
+                                      letterSpacing: 1.0,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )),
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Stack(
+                          children: [
+                            Container(
+                              width: 106,
+                              height: 106,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 4,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.18),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: SafeNetworkImage(
+                                  url: imagenUrl,
+                                  width: 98,
+                                  height: 98,
+                                  fallback: Container(
+                                    color: AppColors.primaryDark,
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      nombre.isNotEmpty
+                                          ? nombre[0].toUpperCase()
+                                          : 'U',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: AppFontSize.displaySmall,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                              Positioned(
-                                bottom: 0,
-                                right: 0,
-                                child: GestureDetector(
-                                  onTap: _isUploadingAvatar
-                                      ? null
-                                      : _cambiarAvatar,
-                                  child: Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.badgeGold,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 2,
-                                      ),
+                            ),
+                            Positioned(
+                              bottom: 0,
+                              right: 0,
+                              child: GestureDetector(
+                                onTap:
+                                    _isUploadingAvatar ? null : _cambiarAvatar,
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.badgeGold,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2,
                                     ),
-                                    child: _isUploadingAvatar
-                                        ? const Padding(
-                                            padding: EdgeInsets.all(7),
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: AppColors.primaryDark,
-                                            ),
-                                          )
-                                        : const Icon(
-                                            Icons.camera_alt,
-                                            size: 18,
+                                  ),
+                                  child: _isUploadingAvatar
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(7),
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
                                             color: AppColors.primaryDark,
                                           ),
-                                  ),
+                                        )
+                                      : const Icon(
+                                          Icons.camera_alt,
+                                          size: 18,
+                                          color: AppColors.primaryDark,
+                                        ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               if (_isLoading)
@@ -374,7 +380,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           nombre,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 22,
+                            fontSize: AppFontSize.titleLarge,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primaryDark,
                           ),
@@ -392,18 +398,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   label: Text(
                                     formatRoleLabel(r),
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.bodySmall,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.primaryDark,
                                     ),
                                   ),
-                                  backgroundColor:
-                                      r.toLowerCase() ==
-                                              rolPrincipal.toLowerCase()
-                                          ? AppColors.badgeGold.withOpacity(0.35)
-                                          : AppColors.surfaceSoftBlue,
+                                  backgroundColor: r.toLowerCase() ==
+                                          rolPrincipal.toLowerCase()
+                                      ? AppColors.badgeGold
+                                          .withValues(alpha: 0.35)
+                                      : AppColors.surfaceSoftBlue,
                                   side: BorderSide(
-                                    color: AppColors.primary.withOpacity(0.2),
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.2),
                                   ),
                                   visualDensity: VisualDensity.compact,
                                 ),
@@ -420,7 +427,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
+                              color: Colors.black.withValues(alpha: 0.05),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -432,14 +439,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const Text(
                               'Información de Cuenta',
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: AppFontSize.bodyLarge,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.primaryDark,
                               ),
                             ),
                             const Divider(height: 20),
                             _infoRow(Icons.email_outlined, 'Correo', correo),
-                            if (matricula != null && matricula.trim().isNotEmpty)
+                            if (matricula != null &&
+                                matricula.trim().isNotEmpty)
                               _infoRow(
                                 Icons.badge_outlined,
                                 'Matrícula',
@@ -475,7 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
+                              color: Colors.black.withValues(alpha: 0.05),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -495,7 +503,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 const Text(
                                   'Sesiones Activas',
                                   style: TextStyle(
-                                    fontSize: 15,
+                                    fontSize: AppFontSize.bodyLarge,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.primaryDark,
                                   ),
@@ -515,7 +523,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Text(
                                 'Modo sin conexión: las sesiones activas se consultan al reconectarte.',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.bodyMedium,
                                   color: Colors.grey[600],
                                 ),
                               )
@@ -523,14 +531,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Text(
                                 'Solo esta sesión activa registrada.',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.bodyMedium,
                                   color: Colors.grey[600],
                                 ),
                               )
                             else
                               ..._sesiones.map((s) {
-                                final isCurrent =
-                                    s['id']?.toString() ==
+                                final isCurrent = s['id']?.toString() ==
                                         SessionService().sessionId ||
                                     s['actual'] == true;
                                 final device = (s['device_info'] ??
@@ -561,13 +568,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                               device,
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w600,
-                                                fontSize: 13.5,
+                                                fontSize:
+                                                    AppFontSize.bodyMedium,
                                               ),
                                             ),
                                             Text(
                                               'Inicio: ${_formatDate(s['created_at'] ?? s['createdAt'])}',
                                               style: TextStyle(
-                                                fontSize: 11.5,
+                                                fontSize:
+                                                    AppFontSize.labelSmall,
                                                 color: Colors.grey[600],
                                               ),
                                             ),
@@ -582,14 +591,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.success
-                                                .withOpacity(0.14),
+                                                .withValues(alpha: 0.14),
                                             borderRadius:
                                                 BorderRadius.circular(10),
                                           ),
                                           child: const Text(
                                             'Actual',
                                             style: TextStyle(
-                                              fontSize: 11,
+                                              fontSize: AppFontSize.labelSmall,
                                               color: AppColors.successDark,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -631,15 +640,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: OutlinedButton.icon(
                           onPressed:
                               _isLoggingOut || !_connectivity.isOnline.value
-                              ? null
-                              : () => _cerrarSesion(allDevices: true),
+                                  ? null
+                                  : () => _cerrarSesion(allDevices: true),
                           icon: const Icon(Icons.phonelink_erase),
                           label: const Text(
                             'Cerrar sesión en todos los dispositivos',
                           ),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.primaryDark,
-                            side: const BorderSide(color: AppColors.primaryDark),
+                            side:
+                                const BorderSide(color: AppColors.primaryDark),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -671,7 +681,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label,
               style: TextStyle(
                 color: Colors.grey[600],
-                fontSize: 13.5,
+                fontSize: AppFontSize.bodyMedium,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -681,7 +691,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               value,
               style: const TextStyle(
                 color: AppColors.primaryDark,
-                fontSize: 14,
+                fontSize: AppFontSize.bodyMedium,
                 fontWeight: FontWeight.w600,
               ),
             ),

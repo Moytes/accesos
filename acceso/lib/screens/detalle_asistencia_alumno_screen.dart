@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 
 class DetalleAsistenciaAlumnoScreen extends StatefulWidget {
   final String userId;
@@ -134,25 +136,9 @@ class _DetalleAsistenciaAlumnoScreenState
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.alumnoNombre,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16.5),
-              ),
-              Text(
-                '${widget.materiaNombre} · Grupo ${widget.grupo}',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
+        appBar: AppTopBar(
+          title: widget.alumnoNombre,
+          subtitle: '${widget.materiaNombre} · Grupo ${widget.grupo}',
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -179,7 +165,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   'Asistencia Acumulada',
                                   style: TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.bodyMedium,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -187,7 +173,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   '${pct.toStringAsFixed(1)}%',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 30,
+                                    fontSize: AppFontSize.headlineSmall,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -195,7 +181,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   '$total sesiones registradas',
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.bodySmall,
                                   ),
                                 ),
                               ],
@@ -214,7 +200,8 @@ class _DetalleAsistenciaAlumnoScreenState
                       children: [
                         _statTile('Presentes', presentes, AppColors.success),
                         const SizedBox(width: 8),
-                        _statTile('Justif.', justificados, AppColors.accentBlue),
+                        _statTile(
+                            'Justif.', justificados, AppColors.accentBlue),
                         const SizedBox(width: 8),
                         _statTile('Retardos', retardos, AppColors.warning),
                         const SizedBox(width: 8),
@@ -225,7 +212,7 @@ class _DetalleAsistenciaAlumnoScreenState
                     const Text(
                       'Historial de incidencias y faltas',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: AppFontSize.bodyLarge,
                         fontWeight: FontWeight.bold,
                         color: AppColors.primaryDark,
                       ),
@@ -256,7 +243,7 @@ class _DetalleAsistenciaAlumnoScreenState
                           color: Colors.white,
                           child: ListTile(
                             leading: CircleAvatar(
-                              backgroundColor: c.withOpacity(0.15),
+                              backgroundColor: c.withValues(alpha: 0.15),
                               child: Icon(Icons.event_note, color: c, size: 20),
                             ),
                             title: Text(
@@ -271,7 +258,7 @@ class _DetalleAsistenciaAlumnoScreenState
                               style: TextStyle(
                                 color: c,
                                 fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
+                                fontSize: AppFontSize.bodySmall,
                               ),
                             ),
                             trailing: PopupMenuButton<String>(
@@ -319,7 +306,7 @@ class _DetalleAsistenciaAlumnoScreenState
             Text(
               '$val',
               style: TextStyle(
-                fontSize: 20,
+                fontSize: AppFontSize.titleLarge,
                 fontWeight: FontWeight.bold,
                 color: color,
               ),
@@ -327,7 +314,8 @@ class _DetalleAsistenciaAlumnoScreenState
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(fontSize: 11.5, color: Colors.grey[700]),
+              style: TextStyle(
+                  fontSize: AppFontSize.labelSmall, color: Colors.grey[700]),
             ),
           ],
         ),

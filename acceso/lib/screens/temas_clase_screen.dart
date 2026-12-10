@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import 'package:intl/intl.dart';
 import '../models/tema_clase.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
 /// Diálogo para capturar/editar unidad y tema de una fecha de la clase (DEV-15).
@@ -55,7 +57,8 @@ Future<bool> mostrarDialogoTema(
                                 context: ctx,
                                 initialDate: fechaSel,
                                 firstDate: DateTime(DateTime.now().year - 1),
-                                lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+                                lastDate:
+                                    DateTime(DateTime.now().year + 1, 12, 31),
                               );
                               if (p != null) setDlg(() => fechaSel = p);
                             },
@@ -73,7 +76,8 @@ Future<bool> mostrarDialogoTema(
                 ),
                 items: List.generate(
                   20,
-                  (i) => DropdownMenuItem(value: i + 1, child: Text('Unidad ${i + 1}')),
+                  (i) => DropdownMenuItem(
+                      value: i + 1, child: Text('Unidad ${i + 1}')),
                 ),
                 onChanged: guardando
                     ? null
@@ -95,7 +99,9 @@ Future<bool> mostrarDialogoTema(
               if (error != null)
                 Text(
                   error!,
-                  style: const TextStyle(color: AppColors.dangerRed, fontSize: 13),
+                  style: const TextStyle(
+                      color: AppColors.dangerRed,
+                      fontSize: AppFontSize.bodyMedium),
                 ),
             ],
           ),
@@ -143,13 +149,17 @@ Future<bool> mostrarDialogoTema(
       ),
     ),
   );
-  temaCtrl.dispose();
+  // El controlador se libera por GC: la ruta del diálogo aún se está animando
+  // al cerrar y un dispose() inmediato dispara "used after being disposed".
   return saved == true;
 }
 
 /// Lista de temas por fecha de una clase. Profesor: puede agregar, editar y borrar.
 /// Tutor ([soloLectura]=true): únicamente consulta.
 class TemasClaseScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String claseId;
   final String titulo;
   final bool soloLectura;
@@ -159,6 +169,7 @@ class TemasClaseScreen extends StatefulWidget {
     required this.claseId,
     required this.titulo,
     this.soloLectura = false,
+    this.embedded = false,
   });
 
   @override
@@ -248,40 +259,30 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Temas por fecha', style: TextStyle(fontSize: 16.5)),
-              Text(
-                widget.titulo,
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
-        ),
-        floatingActionButton: widget.soloLectura
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: () => _agregar(),
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.add),
-                label: const Text('Agregar tema'),
-              ),
-        body: Column(
-          children: [
-            if (_fromCache) const CacheNoticeBar(),
-            Expanded(child: _cuerpo()),
-          ],
-        ),
+    final scaffold = Scaffold(
+      appBar: widget.embedded
+          ? null
+          : AppTopBar(
+              title: 'Temas por fecha',
+              subtitle: widget.titulo,
+            ),
+      floatingActionButton: widget.soloLectura
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _agregar(),
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Agregar tema'),
+            ),
+      body: Column(
+        children: [
+          if (_fromCache) const CacheNoticeBar(),
+          Expanded(child: _cuerpo()),
+        ],
       ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
   Widget _cuerpo() {
@@ -322,7 +323,8 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
                 backgroundColor: AppColors.primaryDark,
                 child: Text(
                   'U${t.unidad}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: AppFontSize.bodySmall),
                 ),
               ),
               title: Text(

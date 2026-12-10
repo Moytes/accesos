@@ -759,12 +759,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Luis Pérez'), findsOneWidget);
       expect(find.byTooltip('Pase QR'), findsNothing);
-      expect(find.textContaining('Solo lectura'), findsOneWidget);
+      expect(find.textContaining('Solo consulta'), findsOneWidget);
       // Tocar la celda no abre el diálogo de edición.
       await tester.tap(find.text('P').last);
       await tester.pumpAndSettle();
       expect(find.text('Guardar'), findsNothing);
 
+      // Fase 5: la edición con diálogo vive en la tabla (ancho >= 840); en
+      // pantallas angostas se edita con P/R/F por fecha.
+      tester.view.physicalSize = const Size(1024, 768);
       await tester.pumpWidget(
         const MaterialApp(
           home: AsistenciasMateriasScreen(

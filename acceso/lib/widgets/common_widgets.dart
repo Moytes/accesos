@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/connectivity_service.dart';
 import '../service/offline_sync_queue_service.dart';
 import '../theme/app_colors.dart';
@@ -73,16 +74,15 @@ class SafeNetworkImage extends StatelessWidget {
 class SafeHeaderBanner extends StatelessWidget {
   final String? imageUrl;
   final double height;
+
+  /// Colores del degradado; vacío = azul institucional (80 % → 40 %).
   final List<Color> gradientColors;
 
   const SafeHeaderBanner({
     super.key,
     this.imageUrl,
     this.height = 280,
-    this.gradientColors = const [
-      Color(0xCC003366),
-      Color(0x66003366),
-    ],
+    this.gradientColors = const [],
   });
 
   @override
@@ -98,7 +98,7 @@ class SafeHeaderBanner extends StatelessWidget {
             height: height,
             width: double.infinity,
             colorFilter: ColorFilter.mode(
-              Colors.black.withOpacity(0.3),
+              Colors.black.withValues(alpha: 0.3),
               BlendMode.darken,
             ),
             fallback: Container(
@@ -118,7 +118,12 @@ class SafeHeaderBanner extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: gradientColors,
+                colors: gradientColors.isNotEmpty
+                    ? gradientColors
+                    : [
+                        AppColors.primaryDark.withValues(alpha: 0.8),
+                        AppColors.primaryDark.withValues(alpha: 0.4),
+                      ],
               ),
             ),
           ),
@@ -142,7 +147,8 @@ class OfflineStatusBanner extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (syncError != null && syncError.isNotEmpty)
-              SyncErrorBanner(message: syncError, onDismiss: queue.dismissSyncError),
+              SyncErrorBanner(
+                  message: syncError, onDismiss: queue.dismissSyncError),
             if (syncError != null && syncError.isNotEmpty)
               const SizedBox(height: 6),
             _buildStatus(context),
@@ -169,9 +175,8 @@ class OfflineStatusBanner extends StatelessWidget {
                   return const SizedBox.shrink();
                 }
 
-                final bgColor = !online
-                    ? const Color(0xFF37474F)
-                    : AppColors.primary;
+                final bgColor =
+                    !online ? AppColors.secBackground : AppColors.primary;
                 final icon = !online
                     ? Icons.cloud_off_rounded
                     : syncing
@@ -180,7 +185,8 @@ class OfflineStatusBanner extends StatelessWidget {
 
                 String text;
                 if (!online && pending > 0) {
-                  text = 'Sin conexión • $pending cambio(s) pendiente(s) de envío';
+                  text =
+                      'Sin conexión • $pending cambio(s) pendiente(s) de envío';
                 } else if (!online) {
                   text = 'Modo sin conexión • Mostrando datos guardados';
                 } else if (syncing) {
@@ -198,11 +204,11 @@ class OfflineStatusBanner extends StatelessWidget {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: bgColor.withOpacity(0.95),
+                      color: bgColor.withValues(alpha: 0.95),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.22),
+                          color: Colors.black.withValues(alpha: 0.22),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -218,7 +224,7 @@ class OfflineStatusBanner extends StatelessWidget {
                             text,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 12,
+                              fontSize: AppFontSize.bodySmall,
                               fontWeight: FontWeight.w600,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -240,14 +246,14 @@ class OfflineStatusBanner extends StatelessWidget {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
+                                color: Colors.white.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: const Text(
                                 'Sincronizar',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11,
+                                  fontSize: AppFontSize.labelSmall,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -286,11 +292,11 @@ class SyncErrorBanner extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 360),
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
         decoration: BoxDecoration(
-          color: AppColors.dangerRed.withOpacity(0.96),
+          color: AppColors.dangerRed.withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.22),
+              color: Colors.black.withValues(alpha: 0.22),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -310,7 +316,7 @@ class SyncErrorBanner extends StatelessWidget {
                 'Un cambio guardado sin conexión fue rechazado:\n$message',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
+                  fontSize: AppFontSize.bodySmall,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -392,7 +398,7 @@ class EvidencePreviewStrip extends StatelessWidget {
                               const Text(
                                 'Documento PDF adjunto',
                                 style: TextStyle(
-                                  fontSize: 16,
+                                  fontSize: AppFontSize.bodyLarge,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.primaryDark,
                                 ),
@@ -401,7 +407,7 @@ class EvidencePreviewStrip extends StatelessWidget {
                               SelectableText(
                                 url,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: AppFontSize.bodySmall,
                                   color: Colors.grey[700],
                                 ),
                                 textAlign: TextAlign.center,
@@ -448,6 +454,7 @@ class EvidencePreviewStrip extends StatelessWidget {
                               right: 8,
                               top: 8,
                               child: IconButton(
+                                tooltip: 'Cerrar',
                                 onPressed: () => Navigator.of(ctx).pop(),
                                 icon: const Icon(
                                   Icons.close,
@@ -484,7 +491,7 @@ class EvidencePreviewStrip extends StatelessWidget {
                           Text(
                             'PDF',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: AppFontSize.labelSmall,
                               fontWeight: FontWeight.bold,
                               color: AppColors.primaryDark,
                             ),
@@ -515,7 +522,6 @@ class EvidencePreviewStrip extends StatelessWidget {
   }
 }
 
-
 /// Estado vacío o de error con texto y acción de reintentar (DEV-09).
 /// Usar [isError]=true para distinguir un fallo (rojo, "no se pudo cargar")
 /// de una lista legítimamente vacía.
@@ -527,6 +533,10 @@ class StateMessageView extends StatelessWidget {
   final VoidCallback? onRetry;
   final String retryLabel;
 
+  /// Color del título (por defecto: rojo en error, gris si no). Permite usar
+  /// un color con contraste >= 4.5:1 sin cambiar el comportamiento previo.
+  final Color? titleColor;
+
   const StateMessageView({
     super.key,
     required this.icon,
@@ -535,6 +545,7 @@ class StateMessageView extends StatelessWidget {
     this.isError = false,
     this.onRetry,
     this.retryLabel = 'Reintentar',
+    this.titleColor,
   });
 
   @override
@@ -552,8 +563,8 @@ class StateMessageView extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: color,
-                fontSize: 16,
+                color: titleColor ?? color,
+                fontSize: AppFontSize.bodyLarge,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -562,7 +573,8 @@ class StateMessageView extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey[600], fontSize: 13.5),
+                style: TextStyle(
+                    color: Colors.grey[600], fontSize: AppFontSize.bodyMedium),
               ),
             ],
             if (onRetry != null) ...[
@@ -603,7 +615,7 @@ class CacheNoticeBar extends StatelessWidget {
             child: Text(
               text,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: AppFontSize.bodySmall,
                 color: AppColors.primaryDark,
                 fontWeight: FontWeight.w500,
               ),

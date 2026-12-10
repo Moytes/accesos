@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 
 class CalificacionesClaseScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String claseId;
   final String nombreMateria;
   final String grupo;
@@ -13,6 +18,7 @@ class CalificacionesClaseScreen extends StatefulWidget {
     required this.claseId,
     required this.nombreMateria,
     required this.grupo,
+    this.embedded = false,
   });
 
   @override
@@ -54,8 +60,8 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
 
   Map<String, dynamic>? _findCalificacion(String alumnoId, int parcial) {
     for (final c in _calificaciones) {
-      final uid = (c['alumno_id'] ?? c['alumnoId'] ?? c['user_id'] ?? '')
-          .toString();
+      final uid =
+          (c['alumno_id'] ?? c['alumnoId'] ?? c['user_id'] ?? '').toString();
       final p = int.tryParse((c['parcial'] ?? '').toString()) ?? 0;
       if (uid == alumnoId && p == parcial) return c;
     }
@@ -118,14 +124,15 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
               Text(
                 alumno['nombre']?.toString() ?? 'Alumno',
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: AppFontSize.bodyLarge,
                   fontWeight: FontWeight.bold,
                   color: AppColors.primaryDark,
                 ),
               ),
               Text(
                 '${widget.nombreMateria} · Parcial $_parcial',
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                style: TextStyle(
+                    fontSize: AppFontSize.bodyMedium, color: Colors.grey[700]),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -148,7 +155,7 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
               const Text(
                 'Nivel de Desempeño:',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: AppFontSize.bodyMedium,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primaryDark,
                 ),
@@ -281,141 +288,134 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Calificaciones', style: TextStyle(fontSize: 17)),
-              Text(
-                '${widget.nombreMateria} · Grupo ${widget.grupo}',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
-          actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
-          ],
-        ),
-        body: Column(
-          children: [
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [1, 2, 3].map((p) {
-                  final active = _parcial == p;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text('Parcial $p'),
-                        selected: active,
-                        selectedColor: AppColors.primaryDark,
-                        labelStyle: TextStyle(
-                          color: active ? Colors.white : AppColors.primaryDark,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        onSelected: (_) => setState(() => _parcial = p),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
+    final scaffold = Scaffold(
+      appBar: widget.embedded
+          ? null
+          : AppTopBar(
+              title: 'Calificaciones',
+              subtitle: '${widget.nombreMateria} · Grupo ${widget.grupo}',
+              actions: [
+                AppAction(
+                    label: 'Actualizar',
+                    icon: Icons.refresh,
+                    onPressed: _cargar),
+              ],
             ),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _cargar,
-                      child: _alumnos.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: const [
-                                Text(
-                                  'No hay alumnos inscritos en esta clase.',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(14),
-                              itemCount: _alumnos.length,
-                              itemBuilder: (ctx, i) {
-                                final al = _alumnos[i];
-                                final uid = al['id']?.toString() ?? '';
-                                final cal = _findCalificacion(uid, _parcial);
-                                final nota = cal?['calificacion'];
-                                final nivel =
-                                    (cal?['nivel'] ?? '--').toString();
-                                final color = cal != null
-                                    ? _nivelColor(nivel)
-                                    : Colors.grey;
+      body: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [1, 2, 3].map((p) {
+                final active = _parcial == p;
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      label: Text('Parcial $p'),
+                      selected: active,
+                      selectedColor: AppColors.primaryDark,
+                      labelStyle: TextStyle(
+                        color: active ? Colors.white : AppColors.primaryDark,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (_) => setState(() => _parcial = p),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _cargar,
+                    child: _alumnos.isEmpty
+                        ? ListView(
+                            padding: const EdgeInsets.all(32),
+                            children: const [
+                              Text(
+                                'No hay alumnos inscritos en esta clase.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(14),
+                            itemCount: _alumnos.length,
+                            itemBuilder: (ctx, i) {
+                              final al = _alumnos[i];
+                              final uid = al['id']?.toString() ?? '';
+                              final cal = _findCalificacion(uid, _parcial);
+                              final nota = cal?['calificacion'];
+                              final nivel = (cal?['nivel'] ?? '--').toString();
+                              final color = cal != null
+                                  ? _nivelColor(nivel)
+                                  : Colors.grey;
 
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  color: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: ListTile(
-                                    onTap: () => _capturarCalificacion(al),
-                                    leading: CircleAvatar(
-                                      backgroundColor: color.withOpacity(0.15),
-                                      child: Text(
-                                        nivel,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                        ),
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                color: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: ListTile(
+                                  onTap: () => _capturarCalificacion(al),
+                                  leading: CircleAvatar(
+                                    backgroundColor:
+                                        color.withValues(alpha: 0.15),
+                                    child: Text(
+                                      nivel,
+                                      style: TextStyle(
+                                        color: color,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: AppFontSize.bodySmall,
                                       ),
                                     ),
-                                    title: Text(
-                                      al['nombre']?.toString() ?? '',
+                                  ),
+                                  title: Text(
+                                    al['nombre']?.toString() ?? '',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Matrícula: ${al['matricula'] ?? ''}${cal?['comentario'] != null ? "\n${cal!['comentario']}" : ""}',
+                                    style: TextStyle(
+                                      fontSize: AppFontSize.bodySmall,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceSoftBlue,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      nota != null ? '$nota' : 'Capturar',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         color: AppColors.primaryDark,
                                       ),
                                     ),
-                                    subtitle: Text(
-                                      'Matrícula: ${al['matricula'] ?? ''}${cal?['comentario'] != null ? "\n${cal!['comentario']}" : ""}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey[700],
-                                      ),
-                                    ),
-                                    trailing: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceSoftBlue,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        nota != null ? '$nota' : 'Capturar',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primaryDark,
-                                        ),
-                                      ),
-                                    ),
                                   ),
-                                );
-                              },
-                            ),
-                    ),
-            ),
-          ],
-        ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+          ),
+        ],
       ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 }
 
@@ -493,13 +493,11 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Mi Kárdex Académico'),
+        appBar: AppTopBar(
+          title: 'Mi Kárdex Académico',
           actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
+            AppAction(
+                label: 'Actualizar', icon: Icons.refresh, onPressed: _cargar),
           ],
         ),
         body: _isLoading
@@ -520,7 +518,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                         child: const Text(
                           'Kárdex disponible offline desde la última sincronización.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: AppFontSize.bodySmall,
                             color: AppColors.primaryDark,
                           ),
                         ),
@@ -543,7 +541,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                   widget.nombreAlumno ?? 'Historial Académico',
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.bodyMedium,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -553,7 +551,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                       : '--',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 32,
+                                    fontSize: AppFontSize.displaySmall,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -561,7 +559,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                   'Promedio general acumulado',
                                   style: TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.bodySmall,
                                   ),
                                 ),
                               ],
@@ -591,12 +589,12 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                     else
                       ...grouped.entries.map((entry) {
                         final parciales = [...entry.value]..sort((a, b) {
-                            final pa = int.tryParse(
-                                    a['parcial']?.toString() ?? '0') ??
-                                0;
-                            final pb = int.tryParse(
-                                    b['parcial']?.toString() ?? '0') ??
-                                0;
+                            final pa =
+                                int.tryParse(a['parcial']?.toString() ?? '0') ??
+                                    0;
+                            final pb =
+                                int.tryParse(b['parcial']?.toString() ?? '0') ??
+                                    0;
                             return pa.compareTo(pb);
                           });
                         return Card(
@@ -613,7 +611,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                 Text(
                                   entry.key,
                                   style: const TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: AppFontSize.bodyLarge,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.primaryDark,
                                   ),
@@ -635,17 +633,17 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: color.withOpacity(0.1),
+                                        color: color.withValues(alpha: 0.1),
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: color.withOpacity(0.35),
+                                          color: color.withValues(alpha: 0.35),
                                         ),
                                       ),
                                       child: Text(
                                         'P$numP: ${nota ?? ''} ($nivel)',
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
-                                          fontSize: 12.5,
+                                          fontSize: AppFontSize.bodySmall,
                                           color: color,
                                         ),
                                       ),

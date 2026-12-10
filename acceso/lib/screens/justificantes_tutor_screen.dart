@@ -1,11 +1,26 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import '../service/api_result.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/date_format.dart';
+import '../ui/evidence.dart';
+import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
+JustificanteEstado _estadoDe(String e) => switch (e.toLowerCase()) {
+      'aprobado' => JustificanteEstado.aprobado,
+      'rechazado' => JustificanteEstado.rechazado,
+      _ => JustificanteEstado.pendiente,
+    };
+
+/// Bandeja de revisión de justificantes del Tutor. Filtro por defecto:
+/// "Pendientes". Aprobar/Rechazar solo en pendientes; el rechazo exige motivo.
 class JustificantesTutorScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String tutorId;
   final String? nombreTutor;
 
@@ -13,6 +28,7 @@ class JustificantesTutorScreen extends StatefulWidget {
     super.key,
     required this.tutorId,
     this.nombreTutor,
+    this.embedded = false,
   });
 
   @override
@@ -22,10 +38,7 @@ class JustificantesTutorScreen extends StatefulWidget {
 
 class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
   final ApiService _apiService = ApiService();
-  List<Map<String, dynamic>> _justificantes = [];
-  bool _isLoading = true;
-  bool _fromCache = false;
-  String? _errorCarga;
+  ApiResult<List<Map<String, dynamic>>>? _result; // null = cargando
   final Set<String> _pendientesEnvio = {}; // ids con revisión en cola offline
   String _filtroEstado = 'pendiente';
 
@@ -36,239 +49,203 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
   }
 
   Future<void> _cargar() async {
-    setState(() {
-      _isLoading = true;
-      _errorCarga = null;
-    });
+    if (mounted) setState(() => _result = null);
     final r = await _apiService.getJustificantesByTutorResult(widget.tutorId);
     if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-      if (r.data != null) {
-        _justificantes = r.data!;
-        _fromCache = r.fromCache;
-      } else {
-        _errorCarga = r.userMessage;
-      }
-    });
+    setState(() => _result = r);
   }
 
-  List<Map<String, dynamic>> get _filtrados {
-    if (_filtroEstado == 'todos') return _justificantes;
-    return _justificantes.where((j) {
+  List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> todos) {
+    if (_filtroEstado == 'todos') return todos;
+    return todos.where((j) {
       return (j['estado'] ?? 'pendiente').toString().toLowerCase() ==
           _filtroEstado;
     }).toList();
+  }
+
+  void _aviso(String texto, {bool error = false}) {
+    final scheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        backgroundColor: error ? scheme.error : null,
+      ),
+    );
+  }
+
+  /// Diálogo de revisión: devuelve el comentario, o null si se cancela.
+  /// Al rechazar el motivo es obligatorio.
+  Future<String?> _pedirComentario(
+    Map<String, dynamic> justificante,
+    bool aprobar,
+  ) {
+    final ctrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        String? error;
+        return StatefulBuilder(
+          builder: (ctx, setDlg) => AppDialog(
+            title: aprobar ? 'Aprobar justificante' : 'Rechazar justificante',
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alumno: ${justificante['alumno_nombre'] ?? justificante['alumnoNombre'] ?? ''}',
+                  style: Theme.of(ctx).textTheme.titleSmall,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppTextField(
+                  label: aprobar
+                      ? 'Observaciones (opcional)'
+                      : 'Motivo de rechazo (obligatorio)',
+                  controller: ctrl,
+                  maxLines: 3,
+                  errorText: error,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final texto = ctrl.text.trim();
+                  if (!aprobar && texto.isEmpty) {
+                    setDlg(() => error = 'Indica el motivo del rechazo.');
+                    return;
+                  }
+                  Navigator.pop(ctx, texto);
+                },
+                child: Text(aprobar ? 'Aprobar' : 'Rechazar'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _revisar(
     Map<String, dynamic> justificante,
     String nuevoEstado,
   ) async {
-    String comentario = '';
     final aprobar = nuevoEstado == 'aprobado';
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(aprobar ? 'Aprobar justificante' : 'Rechazar justificante'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Alumno: ${justificante['alumno_nombre'] ?? justificante['alumnoNombre'] ?? ''}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              maxLines: 3,
-              onChanged: (v) => comentario = v,
-              decoration: InputDecoration(
-                labelText: aprobar
-                    ? 'Observaciones (opcional)'
-                    : 'Motivo de rechazo',
-                border: const OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: aprobar ? AppColors.success : AppColors.dangerRed,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(aprobar ? 'Aprobar' : 'Rechazar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true || !mounted) return;
+    final comentario = await _pedirComentario(justificante, aprobar);
+    if (comentario == null || !mounted) return;
 
     final justId = justificante['id']?.toString() ?? '';
     final r = await _apiService.revisarJustificanteResult(
       justificanteId: justId,
       tutorId: widget.tutorId,
       nuevoEstado: nuevoEstado,
-      comentario: comentario.trim(),
+      comentario: comentario,
     );
-
     if (!mounted) return;
 
     if (r.isSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            aprobar
-                ? 'Justificante aprobado y notificado.'
-                : 'Justificante rechazado.',
-          ),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      _aviso(aprobar
+          ? 'Justificante aprobado y notificado.'
+          : 'Justificante rechazado.');
       await _cargar();
     } else if (r.isPending) {
       // Encolado: NO es un éxito, queda "Pendiente de envío".
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Pendiente de envío: la revisión se enviará al recuperar conexión.',
-          ),
-          backgroundColor: AppColors.warning,
-        ),
-      );
+      _aviso(
+          'Pendiente de envío: la revisión se enviará al recuperar conexión.');
       setState(() => _pendientesEnvio.add(justId));
     } else {
       // 403 sin permiso / 409 ya revisado / 422 inválido: mensaje del backend.
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(r.userMessage),
-          backgroundColor: AppColors.dangerRed,
-        ),
-      );
+      _aviso(r.userMessage, error: true);
       if (r.isConflict) await _cargar();
     }
   }
 
-  String _formatDate(dynamic raw) {
-    if (raw == null) return '';
-    final dt = DateTime.tryParse(raw.toString())?.toLocal();
-    if (dt == null) return raw.toString();
-    return DateFormat('dd/MM/yyyy HH:mm').format(dt);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final items = _filtrados;
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Revisión de Justificantes'),
-          actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (_fromCache)
-              const CacheNoticeBar(
-                text:
-                    'Sin conexión: datos guardados. Las revisiones quedarán pendientes de envío.',
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Row(
-                children: [
-                  _chip('pendiente', 'Pendientes'),
-                  const SizedBox(width: 8),
-                  _chip('aprobado', 'Aprobados'),
-                  const SizedBox(width: 8),
-                  _chip('rechazado', 'Rechazados'),
-                  const SizedBox(width: 8),
-                  _chip('todos', 'Todos (${_justificantes.length})'),
-                ],
-              ),
+    final scaffold = Scaffold(
+      appBar: widget.embedded
+          ? null
+          : AppTopBar(
+              title: 'Revisión de justificantes',
+              actions: [
+                AppAction(
+                  icon: Icons.refresh,
+                  label: 'Actualizar',
+                  onPressed: _cargar,
+                ),
+              ],
             ),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _errorCarga != null
-                      ? StateMessageView(
-                          icon: Icons.error_outline,
-                          title: 'No se pudieron cargar los justificantes',
-                          message: _errorCarga,
-                          isError: true,
-                          onRetry: _cargar,
+      body: AsyncView<List<Map<String, dynamic>>>(
+        result: _result,
+        onRetry: _cargar,
+        isEmpty: (_) => false,
+        builder: (context, todos) {
+          final items = _filtrar(todos);
+          return RefreshIndicator(
+            semanticsLabel: 'Actualizar',
+            onRefresh: _cargar,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                ContentFrame(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _filtros(todos),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (items.isEmpty)
+                        StateMessageView(
+                          icon: Icons.assignment_turned_in_outlined,
+                          title: _filtroEstado == 'pendiente'
+                              ? 'No hay justificantes pendientes'
+                              : 'Sin justificantes en esta categoría',
                         )
-                      : RefreshIndicator(
-                      onRefresh: _cargar,
-                      child: items.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: [
-                                Icon(
-                                  Icons.mark_email_read_outlined,
-                                  size: 62,
-                                  color: Colors.grey[400],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No hay justificantes en esta bandeja.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.grey[600],
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Center(
-                                  child: OutlinedButton.icon(
-                                    onPressed: _cargar,
-                                    icon: const Icon(Icons.refresh),
-                                    label: const Text('Reintentar'),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(14),
-                              itemCount: items.length,
-                              itemBuilder: (ctx, i) => _buildCard(items[i]),
-                            ),
-                    ),
+                      else
+                        for (final j in items) _tarjeta(j),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
+    );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
+  }
+
+  Widget _filtros(List<Map<String, dynamic>> todos) {
+    int n(String e) => todos
+        .where(
+            (j) => (j['estado'] ?? 'pendiente').toString().toLowerCase() == e)
+        .length;
+    Widget chip(String value, String label, IconData icon) => ChoiceChip(
+          avatar: Icon(icon, size: 18),
+          label: Text(label),
+          selected: _filtroEstado == value,
+          onSelected: (_) => setState(() => _filtroEstado = value),
+        );
+    return Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        chip(
+            'pendiente', 'Pendientes (${n('pendiente')})', Icons.hourglass_top),
+        chip('aprobado', 'Aprobados', Icons.check_circle),
+        chip('rechazado', 'Rechazados', Icons.cancel),
+        chip('todos', 'Todos (${todos.length})', Icons.list_alt),
+      ],
     );
   }
 
-  Widget _chip(String value, String label) {
-    final selected = _filtroEstado == value;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      selectedColor: AppColors.primaryDark,
-      labelStyle: TextStyle(
-        color: selected ? Colors.white : AppColors.primaryDark,
-        fontWeight: FontWeight.w600,
-      ),
-      onSelected: (_) => setState(() => _filtroEstado = value),
-    );
-  }
-
-  Widget _buildCard(Map<String, dynamic> j) {
+  Widget _tarjeta(Map<String, dynamic> j) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     final alumno =
         (j['alumno_nombre'] ?? j['alumnoNombre'] ?? 'Alumno').toString();
     final matricula = (j['matricula'] ?? '').toString();
@@ -276,157 +253,85 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
     final titulo = (j['titulo'] ?? 'Justificante').toString();
     final asunto = (j['asunto'] ?? '').toString();
     final estado = (j['estado'] ?? 'pendiente').toString().toLowerCase();
-    final rawUrls = (j['imagenes_urls'] ??
-            j['imagenesUrls'] ??
-            j['evidencia_url'] ??
-            '')
-        .toString();
-
+    final rawUrls = evidenciaCsv(j);
     final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
     final fechas = rawFechas is List
         ? rawFechas.map((e) => e.toString()).join(', ')
         : (rawFechas?.toString() ?? '');
-
     final pendienteEnvio = _pendientesEnvio.contains(j['id']?.toString());
-    final color = pendienteEnvio
-        ? AppColors.warning
-        : (estado == 'aprobado'
-            ? AppColors.success
-            : (estado == 'rechazado' ? AppColors.dangerRed : AppColors.warning));
+    final recibido = parseFechaLocal(j['created_at'] ?? j['createdAt']);
+    final comentario =
+        (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Padding(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Text(alumno, style: t.titleMedium?.copyWith(color: scheme.primary)),
+            Text(
+              [
+                if (matricula.isNotEmpty) 'Matrícula: $matricula',
+                if (grupo.isNotEmpty) 'Grupo $grupo',
+              ].join(' · '),
+              style: t.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
-                CircleAvatar(
-                  backgroundColor: AppColors.primaryDark,
-                  child: Text(
-                    alumno.isNotEmpty ? alumno[0].toUpperCase() : 'A',
-                    style: const TextStyle(color: Colors.white),
+                StatusChip.justificanteOf(context, _estadoDe(estado)),
+                if (pendienteEnvio)
+                  StatusChip.custom(
+                    label: 'PENDIENTE DE ENVÍO',
+                    icon: Icons.cloud_upload_outlined,
+                    accent: sem.pendiente,
+                    textColor: sem.onStatusText,
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        alumno,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15.5,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                      Text(
-                        [
-                          if (matricula.isNotEmpty) 'Mat: $matricula',
-                          if (grupo.isNotEmpty) 'Grupo $grupo',
-                        ].join(' · '),
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    pendienteEnvio ? 'PENDIENTE DE ENVÍO' : estado.toUpperCase(),
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
               ],
             ),
-            const Divider(height: 18),
-            Text(
-              titulo,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14.5,
-              ),
-            ),
-            if (asunto.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(asunto, style: TextStyle(color: Colors.grey[800])),
-            ],
+            const SizedBox(height: AppSpacing.sm),
+            Text(titulo, style: t.titleSmall),
+            if (asunto.isNotEmpty) Text(asunto, style: t.bodyMedium),
             if (fechas.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Fechas: $fechas',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text('Fechas: $fechas', style: t.bodyMedium),
             ],
             if (rawUrls.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               EvidencePreviewStrip(rawUrlsCsv: rawUrls),
             ],
-            const SizedBox(height: 6),
-            Text(
-              'Recibido: ${_formatDate(j['created_at'] ?? j['createdAt'])}',
-              style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
-            ),
-            if (pendienteEnvio) ...[
-              const SizedBox(height: 10),
+            if (comentario.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Tu comentario: $comentario',
+                  style: t.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
+            ],
+            if (recibido != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Recibido: ${fechaCorta(recibido)} ${horaCorta(recibido)}',
+                  style: t.bodySmall),
+            ],
+            if (estado == 'pendiente' && !pendienteEnvio) ...[
+              const SizedBox(height: AppSpacing.sm),
               Row(
-                children: [
-                  const Icon(Icons.schedule_send,
-                      size: 16, color: AppColors.warning),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Tu revisión está en cola y se enviará al recuperar conexión.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[700]),
-                    ),
-                  ),
-                ],
-              ),
-            ] else if (estado == 'pendiente') ...[
-              const SizedBox(height: 12),
-              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: SecondaryButton(
+                      label: 'Rechazar',
+                      icon: Icons.close,
                       onPressed: () => _revisar(j, 'rechazado'),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('Rechazar'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.dangerRed,
-                        side: const BorderSide(color: AppColors.dangerRed),
-                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: PrimaryButton(
+                      label: 'Aprobar',
+                      icon: Icons.check,
                       onPressed: () => _revisar(j, 'aprobado'),
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Aprobar'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.success,
-                        foregroundColor: Colors.white,
-                      ),
                     ),
                   ),
                 ],

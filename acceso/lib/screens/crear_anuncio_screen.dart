@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../config/api_config.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
-import '../widgets/admin_ui_components.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
 import '../widgets/anuncio_helpers.dart';
 
 class CrearAnuncioScreen extends StatefulWidget {
@@ -61,7 +64,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
     _materias = widget.materias
         .map((m) => {
               'id': m['id']?.toString() ?? '',
-              'nombre': (m['nombre'] ?? m['nom_mat'] ?? 'Sin nombre').toString(),
+              'nombre':
+                  (m['nombre'] ?? m['nom_mat'] ?? 'Sin nombre').toString(),
             })
         .where((m) => (m['id'] as String).isNotEmpty)
         .toList();
@@ -80,7 +84,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         (existente?['clase_id'] ?? widget.initialClaseId)?.toString();
     final initGrupo = (existente?['grupo'] ?? widget.initialGrupo)?.toString();
     final initMateriaNombre =
-        (existente?['materia_nombre'] ?? widget.initialMateriaNombre)?.toString();
+        (existente?['materia_nombre'] ?? widget.initialMateriaNombre)
+            ?.toString();
 
     if (initMateriaId != null && initMateriaId.isNotEmpty ||
         initClaseId != null && initClaseId.isNotEmpty) {
@@ -105,9 +110,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         _materias = [
           {
             'id': initMateriaId,
-            'nombre': (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
-                ? initMateriaNombre
-                : 'Materia seleccionada',
+            'nombre':
+                (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
+                    ? initMateriaNombre
+                    : 'Materia seleccionada',
           }
         ];
       }
@@ -122,9 +128,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       final selected = match ??
           {
             'id': initMateriaId,
-            'nombre': (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
-                ? initMateriaNombre
-                : 'Materia seleccionada',
+            'nombre':
+                (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
+                    ? initMateriaNombre
+                    : 'Materia seleccionada',
           };
       if (match == null) {
         _materias = [..._materias, selected];
@@ -133,8 +140,9 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         selected,
         preselectGrupo:
             (initGrupo != null && initGrupo.isNotEmpty) ? initGrupo : null,
-        preselectClaseId:
-            (initClaseId != null && initClaseId.isNotEmpty) ? initClaseId : null,
+        preselectClaseId: (initClaseId != null && initClaseId.isNotEmpty)
+            ? initClaseId
+            : null,
       );
     } else if (initClaseId != null && initClaseId.isNotEmpty) {
       _claseIdSeleccionada = initClaseId;
@@ -188,10 +196,9 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
 
     setState(() {
       _grupos = normalizedGrupos;
-      _claseIdSeleccionada =
-          (resolvedClase != null && resolvedClase.isNotEmpty)
-              ? resolvedClase
-              : null;
+      _claseIdSeleccionada = (resolvedClase != null && resolvedClase.isNotEmpty)
+          ? resolvedClase
+          : null;
       _loadingGrupos = false;
     });
   }
@@ -349,10 +356,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       final nombreProfesor = widget.nombreProfesor ?? 'Profesor';
       final materiaNombre = _todasLasMaterias
           ? (_materias.firstWhere(
-                  (m) => m['id'] == materiaId,
-                  orElse: () => {'nombre': 'tu materia'},
-                )['nombre'] ??
-                'tu materia')
+                    (m) => m['id'] == materiaId,
+                    orElse: () => {'nombre': 'tu materia'},
+                  )['nombre'] ??
+                  'tu materia')
               .toString()
           : (_materiaSeleccionada?['nombre'] ??
                   widget.initialMateriaNombre ??
@@ -360,7 +367,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
               .toString();
 
       final meta = AnuncioHelper.metaFor(_tipo);
-      final tituloNotificacion = '${meta.shortLabel}: ${_tituloCtrl.text.trim()}';
+      final tituloNotificacion =
+          '${meta.shortLabel}: ${_tituloCtrl.text.trim()}';
       var cuerpoNotificacion =
           '$nombreProfesor publicó un aviso (${meta.label}) en $materiaNombre';
       if (grupo != null && grupo.isNotEmpty) {
@@ -395,106 +403,92 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          title: Text(_isEditMode ? 'Editar aviso' : 'Nuevo aviso'),
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
+        appBar: AppTopBar(
+          title: _isEditMode ? 'Editar aviso' : 'Nuevo aviso',
           actions: [
-            IconButton(
-              icon: const Icon(Icons.help_outline),
-              tooltip: 'Ayuda',
+            AppAction(
+              icon: Icons.help_outline,
+              label: 'Ayuda',
               onPressed: _showHelpDialog,
             ),
           ],
         ),
-        body: ResponsiveContainer(
-          padding: EdgeInsets.zero,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isLockedContext || _isEditMode) _buildContextChipBar(),
-                _buildSectionLabel('1. Tipo de aviso'),
-                const SizedBox(height: 10),
-                _buildTipoSelectorGrid(),
-                const SizedBox(height: 22),
-                _buildSectionLabel('2. Destinatarios'),
-                const SizedBox(height: 10),
-                if (!_isEditMode && _materias.isNotEmpty)
-                  _buildAlcanceCard(),
-                if (!_todasLasMaterias) ...[
-                  if (!_isEditMode && _materias.isNotEmpty)
-                    const SizedBox(height: 16),
-                  _buildMateriaYGrupoSelector(),
-                ],
-                const SizedBox(height: 22),
-                _buildSectionLabel('3. Contenido del aviso'),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _tituloCtrl,
-                  maxLength: 200,
-                  decoration: _inputDecoration(
-                    'Título del aviso',
-                    'Ej. Entrega de proyecto final / Suspensión de sesión',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _mensajeCtrl,
-                  maxLines: 5,
-                  maxLength: 2000,
-                  decoration: _inputDecoration(
-                    'Mensaje',
-                    'Escribe los detalles para tus alumnos...',
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _buildResumen(),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _isPublicando ? null : _guardar,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+        body: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: ContentFrame(
+                  form: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (isLockedContext || _isEditMode)
+                        _buildContextChipBar(),
+                      _buildSectionLabel('1. Tipo de aviso'),
+                      const SizedBox(height: AppSpacing.sm),
+                      _buildTipoSelectorGrid(),
+                      const SizedBox(height: AppSpacing.lg),
+                      _buildSectionLabel('2. Destinatarios'),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (!_isEditMode && _materias.isNotEmpty)
+                        _buildAlcanceCard(),
+                      if (!_todasLasMaterias) ...[
+                        if (!_isEditMode && _materias.isNotEmpty)
+                          const SizedBox(height: AppSpacing.md),
+                        _buildMateriaYGrupoSelector(),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      _buildSectionLabel('3. Contenido del aviso'),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppTextField(
+                        label: 'Título del aviso',
+                        hint:
+                            'Ej. Entrega de proyecto final / Suspensión de sesión',
+                        controller: _tituloCtrl,
+                        maxLength: 200,
+                        textInputAction: TextInputAction.next,
                       ),
-                    ),
-                    icon: _isPublicando
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Icon(
-                            _isEditMode
-                                ? Icons.save_outlined
-                                : Icons.send_outlined,
-                          ),
-                    label: Text(
-                      _isPublicando
-                          ? 'Guardando...'
-                          : (_isEditMode ? 'Guardar cambios' : 'Publicar aviso'),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: AppSpacing.sm),
+                      AppTextField(
+                        label: 'Mensaje',
+                        hint: 'Escribe los detalles para tus alumnos...',
+                        controller: _mensajeCtrl,
+                        maxLines: 5,
+                        maxLength: 2000,
+                        keyboardType: TextInputType.multiline,
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildResumen(),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
-          ),
+            // Barra de acción fija (queda sobre el teclado).
+            Material(
+              elevation: 8,
+              color: Theme.of(context).colorScheme.surface,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: PrimaryButton(
+                    label: _isPublicando
+                        ? 'Guardando...'
+                        : (_isEditMode ? 'Guardar cambios' : 'Publicar aviso'),
+                    icon:
+                        _isEditMode ? Icons.save_outlined : Icons.send_outlined,
+                    expand: true,
+                    loading: _isPublicando,
+                    onPressed: _guardar,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -508,19 +502,19 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
     if (materiaLabel.isEmpty && (grupoLabel == null || grupoLabel.isEmpty)) {
       return const SizedBox.shrink();
     }
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSoftBlue,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: [
-          const Icon(Icons.class_outlined, color: AppColors.primaryDark, size: 20),
-          const SizedBox(width: 10),
+          Icon(Icons.class_outlined, color: scheme.primary),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               [
@@ -528,13 +522,7 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
                 if (grupoLabel != null && grupoLabel.isNotEmpty)
                   'Grupo $grupoLabel',
               ].join(' · '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
         ],
@@ -543,80 +531,85 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
   }
 
   Widget _buildTipoSelectorGrid() {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 560 ? 4 : 2;
-        const spacing = 10.0;
+        final cols = constraints.maxWidth >= 480 ? 4 : 2;
         final itemWidth =
-            (constraints.maxWidth - spacing * (cols - 1)) / cols;
-
+            ((constraints.maxWidth - AppSpacing.xs * (cols - 1)) / cols)
+                .floorToDouble();
         return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: AnuncioHelper.tipos.map((meta) {
-            final selected = _tipo == meta.key;
-            return SizedBox(
-              width: itemWidth,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _tipo = meta.key),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? meta.color.withValues(alpha: 0.10)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: selected ? meta.color : Colors.grey.shade300,
-                      width: selected ? 2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: meta.color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(meta.icon, color: meta.color, size: 18),
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            for (final meta in AnuncioHelper.tipos)
+              SizedBox(
+                width: itemWidth,
+                child: Semantics(
+                  button: true,
+                  selected: _tipo == meta.key,
+                  label: 'Tipo: ${meta.label}',
+                  excludeSemantics: true,
+                  onTap: () => setState(() => _tipo = meta.key),
+                  child: Material(
+                    color: _tipo == meta.key
+                        ? scheme.surfaceContainer
+                        : scheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      side: BorderSide(
+                        color: _tipo == meta.key
+                            ? meta.color
+                            : scheme.outlineVariant,
+                        width: _tipo == meta.key ? 2 : 1,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          meta.label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: selected ? meta.color : Colors.black87,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      onTap: () => setState(() => _tipo = meta.key),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          child: Row(
+                            children: [
+                              Icon(meta.icon, color: meta.color),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  meta.label,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(color: sem.onStatusText),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            );
-          }).toList(),
+          ],
         );
       },
     );
   }
 
   Widget _buildAlcanceCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    // Material (no Container decorado): los ListTile pintan tinta sobre él.
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        side: BorderSide(color: Colors.grey.shade300),
       ),
       child: Column(
         children: [
@@ -635,11 +628,13 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
             activeColor: AppColors.primary,
             title: const Text(
               'Todos mis grupos de todas las materias',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppFontSize.bodyMedium),
             ),
             subtitle: const Text(
               'Publica el aviso para todos tus alumnos activos',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: AppFontSize.bodySmall),
             ),
           ),
           Divider(height: 1, color: Colors.grey.shade200),
@@ -650,11 +645,13 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
             activeColor: AppColors.primary,
             title: const Text(
               'Una materia o grupo específico',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppFontSize.bodyMedium),
             ),
             subtitle: const Text(
               'Elige exactamente la materia y el grupo destinatario',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: AppFontSize.bodySmall),
             ),
           ),
         ],
@@ -685,7 +682,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
           _claseIdSeleccionada != null
               ? 'Clase seleccionada${_grupoSeleccionado != null ? " (Grupo $_grupoSeleccionado)" : ""}.'
               : 'No se encontraron materias disponibles.',
-          style: TextStyle(color: Colors.grey[700], fontSize: 13),
+          style: TextStyle(
+              color: Colors.grey[700], fontSize: AppFontSize.bodyMedium),
         ),
       );
     }
@@ -772,35 +770,30 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
   }
 
   void _showHelpDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text(
-          'Ayuda sobre avisos',
-          style: TextStyle(
-            color: AppColors.primaryDark,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('1. Elige el tipo de aviso (Aviso, Tarea, Examen o Urgente).'),
-            SizedBox(height: 8),
-            Text('2. Selecciona si aplica a todas tus materias, a una materia o a un grupo específico.'),
-            SizedBox(height: 8),
-            Text('3. Podrás editar o eliminar cualquiera de tus avisos en todo momento.'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Entendido'),
-          ),
+    AppDialog.show<void>(
+      context,
+      title: 'Ayuda sobre avisos',
+      content: const Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('1. Elige el tipo de aviso (Aviso, Tarea, Examen o Urgente).'),
+          SizedBox(height: AppSpacing.xs),
+          Text(
+              '2. Selecciona si aplica a todas tus materias, a una materia o a un grupo específico.'),
+          SizedBox(height: AppSpacing.xs),
+          Text(
+              '3. Podrás editar o eliminar cualquiera de tus avisos en todo momento.'),
         ],
       ),
+      actions: [
+        Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Entendido'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -822,35 +815,25 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
     }
 
     final meta = AnuncioHelper.metaFor(_tipo);
-
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: meta.color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: meta.color.withValues(alpha: 0.3)),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: meta.color),
       ),
       child: Row(
         children: [
-          Icon(meta.icon, color: meta.color, size: 22),
-          const SizedBox(width: 10),
+          Icon(meta.icon, color: meta.color),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  meta.label,
-                  style: TextStyle(
-                    color: meta.color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  destino,
-                  style: TextStyle(color: Colors.grey[700], fontSize: 12),
-                ),
+                Text('Se publicará como: ${meta.label}', style: t.titleSmall),
+                Text(destino, style: t.bodyMedium),
               ],
             ),
           ),
@@ -860,35 +843,14 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
   }
 
   Widget _buildSectionLabel(String text) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontWeight: FontWeight.bold,
-        fontSize: 14,
-        color: AppColors.primaryDark,
-      ),
+    return Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
     );
   }
 
   InputDecoration _inputDecoration(String label, String hint) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.primary, width: 2),
-      ),
-    );
+    return InputDecoration(labelText: label, hintText: hint);
   }
 
   @override
