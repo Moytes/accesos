@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
@@ -194,12 +193,8 @@ class _VisitasScreenState extends State<VisitasScreen> {
     final horario = hi.isNotEmpty && hf.isNotEmpty
         ? ' · ${hi.substring(0, hi.length >= 5 ? 5 : hi.length)}-${hf.substring(0, hf.length >= 5 ? 5 : hf.length)}'
         : ' · Todo el día';
-    final qr =
-        (v['qr_codigo'] ?? v['qrCodigo'] ?? v['codigo'] ?? id).toString();
     final estado = _normalizarEstado(v['estado']);
     final puedeCancelar = estado == 'programada' || estado == 'en_campus';
-    final mostrarQr =
-        qr.isNotEmpty && estado != 'cancelada' && estado != 'expirada';
 
     showModalBottomSheet<void>(
       context: context,
@@ -249,21 +244,6 @@ class _VisitasScreenState extends State<VisitasScreen> {
                 Text('Motivo: $motivo', textAlign: TextAlign.center),
               ],
               const SizedBox(height: 16),
-              if (mostrarQr)
-                QrImageView(
-                  data: qr,
-                  version: QrVersions.auto,
-                  size: 190,
-                  eyeStyle: const QrEyeStyle(
-                    eyeShape: QrEyeShape.square,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-              const SizedBox(height: 8),
-              SelectableText(
-                'Código: $qr',
-                style: const TextStyle(fontSize: 12, color: AppColors.primaryDark),
-              ),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -287,14 +267,13 @@ class _VisitasScreenState extends State<VisitasScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Share.share(
-                          'Pase de Visita CONTROL+\n'
+                          'Visita CONTROL+\n'
                           'Visitante: $nombre ($empresa)\n'
-                          'Vigencia: $fecha$horario\n'
-                          'Código QR: $qr',
+                          'Vigencia: $fecha$horario',
                         );
                       },
                       icon: const Icon(Icons.share),
-                      label: const Text('Compartir Pase'),
+                      label: const Text('Compartir visita'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryDark,
                         foregroundColor: Colors.white,
@@ -409,7 +388,7 @@ class _VisitasScreenState extends State<VisitasScreen> {
                                       onTap: () => _mostrarDetallePase(v),
                                       leading: CircleAvatar(
                                         backgroundColor: color.withAlpha(38),
-                                        child: Icon(Icons.qr_code, color: color),
+                                        child: Icon(Icons.badge_outlined, color: color),
                                       ),
                                       title: Text(
                                         (v['nombre'] ?? 'Visitante').toString(),

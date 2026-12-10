@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 import '../service/api_service.dart';
 import '../service/connectivity_service.dart';
 import '../service/session_wrapper.dart';
@@ -491,12 +489,7 @@ class _RegistrarVisitaScreenState extends State<RegistrarVisitaScreen> {
 
     final visitorName = _nombreCtrl.text.trim();
     final company = _empresaCtrl.text.trim();
-    final qrCode = (res['qr_codigo'] ??
-            res['qrCodigo'] ??
-            res['codigo'] ??
-            res['id'] ??
-            '')
-        .toString();
+    // El QR ya no se emite para visitantes (solo sirve para pase de lista e inicio/cierre de clase).
     final diasResp = int.tryParse('${res['dias_vigencia'] ?? ''}') ?? diasSnap;
     final usosResp = int.tryParse('${res['usos_maximos'] ?? ''}') ?? usosSnap;
 
@@ -562,19 +555,9 @@ class _RegistrarVisitaScreenState extends State<RegistrarVisitaScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              if (qrCode.isNotEmpty)
-                QrImageView(
-                  data: qrCode,
-                  version: QrVersions.auto,
-                  size: 190,
-                  eyeStyle: const QrEyeStyle(
-                    eyeShape: QrEyeShape.square,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
               const SizedBox(height: 8),
-              SelectableText(
-                'Código de acceso: $qrCode',
+              Text(
+                'La visita quedó registrada. No se genera código QR.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 12,
@@ -586,20 +569,6 @@ class _RegistrarVisitaScreenState extends State<RegistrarVisitaScreen> {
           ),
         ),
         actions: [
-          if (qrCode.isNotEmpty)
-            TextButton.icon(
-              onPressed: () {
-                Share.share(
-                  'Pase de Acceso CONTROL+\n'
-                  'Visitante: $visitorName ($company)\n'
-                  'Vigencia: $rangoTexto (${diasResp == 1 ? "1 día" : "$diasResp días"})\n'
-                  'Horario: $horarioTexto\n'
-                  'Código QR: $qrCode',
-                );
-              },
-              icon: const Icon(Icons.share),
-              label: const Text('Compartir Pase'),
-            ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
             style: ElevatedButton.styleFrom(
@@ -954,11 +923,11 @@ class _RegistrarVisitaScreenState extends State<RegistrarVisitaScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.qr_code_2),
+                        : const Icon(Icons.how_to_reg),
                     label: Text(
                       _isSubmitting
                           ? 'Registrando...'
-                          : 'Generar Pase QR de Visita',
+                          : 'Registrar visita',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,

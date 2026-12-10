@@ -414,6 +414,15 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'QR para pase de lista',
+                                  style: TextStyle(
+                                    color: AppColors.primaryDark,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                                 const SizedBox(height: 16),
                                 // Perfil breve
                                 Row(
@@ -643,7 +652,7 @@ class _QRScreenState extends State<QRScreen> with WidgetsBindingObserver {
                                 ),
                                 const SizedBox(height: 18),
                                 Text(
-                                  'Presenta este código en el lector de entrada o salida. Caduca automáticamente y nunca se almacena localmente.',
+                                  'Úsalo solo en el lector del salón con la clase iniciada: escanéalo al entrar (primeros 5 minutos) y de nuevo al salir (últimos 5 minutos). Cada escaneo usa un QR nuevo; caduca automáticamente y nunca se almacena localmente.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12.5,
