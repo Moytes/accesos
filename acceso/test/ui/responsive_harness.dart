@@ -1,0 +1,702 @@
+// Harness responsive de UI (Fase 0 del rediseño).
+//
+// Recorre una matriz de tamaños lógicos x escalas de texto, monta pantallas
+// reales con ApiClient simulado (MockClient) y CAPTURA los desbordes
+// (RenderFlex overflow) vía FlutterError.onError en lugar de fallar.
+//
+// Mecanismos (verificados contra el SDK instalado, Flutter 3.50):
+// - Tamaño: tester.view.physicalSize + tester.view.devicePixelRatio = 1.0
+//   (1 px físico = 1 px lógico).
+// - Escala de texto: tester.platformDispatcher.textScaleFactorTestValue
+//   (no deprecado en TestPlatformDispatcher; se limpia con
+//   clearTextScaleFactorTestValue()).
+//
+// NO modifica código de pantallas. Se usa desde:
+//   - responsive_baseline_test.dart  (genera baseline_report.md + test estricto)
+//   - goldens_*_test.dart            (reutiliza fixtures y el montaje)
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:acceso/screens/alumnos.dart';
+import 'package:acceso/screens/asistencia_materia.dart';
+import 'package:acceso/screens/asistencias_materias_screen.dart';
+import 'package:acceso/screens/homeprofesor.dart';
+import 'package:acceso/screens/justificantes_alumno_screen.dart';
+import 'package:acceso/screens/justificantes_profesor_screen.dart';
+import 'package:acceso/screens/justificantes_tutor_screen.dart';
+import 'package:acceso/screens/qralumnos.dart';
+import 'package:acceso/screens/tutor_screen.dart';
+import 'package:acceso/service/api_client.dart';
+import 'package:acceso/service/offline_cache_service.dart';
+import 'package:acceso/service/offline_sync_queue_service.dart';
+import 'package:acceso/theme/app_colors.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// ─── Fuente realista (opcional) ─────────────────────────────────────────────
+
+/// Fuente usada por el último [loadRobotoFromSdk]: 'Roboto (SDK)' o 'Ahem'.
+String harnessFontName = 'Ahem';
+
+/// Carga Roboto desde la caché del SDK de Flutter (bin/cache/artifacts/
+/// material_fonts) para medir texto con anchos reales. Por defecto los tests
+/// usan Ahem (cada glifo mide 1 em), que sobreestima mucho los desbordes.
+/// Si no encuentra los archivos, se queda en Ahem. Devuelve true si cargó.
+Future<bool> loadRobotoFromSdk() async {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root == null) return false;
+  final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+  final files = <File>[
+    for (final n in const [
+      'roboto-regular.ttf',
+      'roboto-medium.ttf',
+      'roboto-bold.ttf',
+      'roboto-italic.ttf',
+    ])
+      File('${dir.path}/$n'),
+  ].where((f) => f.existsSync()).toList();
+  if (files.isEmpty) return false;
+  final loader = FontLoader('Roboto');
+  for (final f in files) {
+    loader.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+  }
+  await loader.load();
+  harnessFontName = 'Roboto (SDK)';
+  return true;
+}
+// --- Matriz de combinaciones ------------------------------------------------
+
+/// Tamaños lógicos (ancho x alto) a recorrer.
+const List<Size> kHarnessSizes = [
+  Size(320, 568),
+  Size(360, 800),
+  Size(412, 915),
+  Size(600, 960),
+  Size(1024, 768),
+];
+
+/// Escalas de texto a recorrer.
+const List<double> kHarnessScales = [1.0, 1.3, 2.0];
+
+String sizeLabel(Size s) => '${s.width.toInt()}x${s.height.toInt()}';
+String scaleLabel(double s) => s.toStringAsFixed(1);
+
+// --- Datos de ejemplo por rol -----------------------------------------------
+
+const String kAlumnoId = 'alu-1';
+const String kProfesorId = 'prof-1';
+const String kTutorId = 'tut-1';
+const String kClaseId = 'clase-1';
+
+/// Nombres deliberadamente largos para estresar el layout (peor caso realista).
+const String kMateriaLarga = 'Programación de Dispositivos Móviles Avanzada';
+
+final Map<String, dynamic> _datosAlumno = {
+  'grupo': 'TI-401',
+  'materias': [
+    {
+      'id': kClaseId,
+      'nombre': kMateriaLarga,
+      'porcentaje': 92,
+      'docente': 'Dra. Ana María Estrada Villalobos',
+    },
+    {
+      'id': 'clase-2',
+      'nombre': 'Bases de Datos',
+      'porcentaje': 85,
+      'docente': 'Mtro. Luis Pérez',
+    },
+    {
+      'id': 'clase-3',
+      'nombre': 'Ingeniería de Software',
+      'porcentaje': 70,
+      'docente': 'Mtra. Rosa Hernández',
+    },
+    {
+      'id': 'clase-4',
+      'nombre': 'Inglés',
+      'porcentaje': 100,
+      'docente': 'Mtro. John Smith',
+    },
+  ],
+};
+
+final List<Map<String, dynamic>> _justificantes = [
+  {
+    'id': 'j-1',
+    'user_id': kAlumnoId,
+    'alumno_nombre': 'María Fernanda López Hernández',
+    'matricula': '2021000123',
+    'grupo': 'TI-401',
+    'estado': 'pendiente',
+    'titulo': 'Justificante por cita médica en el hospital general',
+    'asunto': 'Cita médica programada con especialista en traumatología.',
+    'comentario_tutor': '',
+    'imagenes_urls': <String>[],
+    'fechas_faltas': ['2026-11-20', '2026-11-21'],
+    'clase_ids': [kClaseId],
+    'detalles': [
+      {
+        'id': 'd-1',
+        'clase_id': kClaseId,
+        'materia_nombre': kMateriaLarga,
+        'fecha_falta': '2026-11-20',
+        'estado_profesor': 'pendiente',
+      },
+      {
+        'id': 'd-2',
+        'clase_id': 'clase-2',
+        'materia_nombre': 'Bases de Datos',
+        'fecha_falta': '2026-11-21',
+        'estado_profesor': 'pendiente',
+      },
+    ],
+    'created_at': '2026-11-22T10:00:00Z',
+  },
+  {
+    'id': 'j-2',
+    'user_id': kAlumnoId,
+    'alumno_nombre': 'Carlos Alberto Ramírez',
+    'matricula': '2021000456',
+    'grupo': 'TI-401',
+    'estado': 'aprobado',
+    'titulo': 'Trámite oficial',
+    'asunto': 'Trámite de visa.',
+    'comentario_tutor': 'Aprobado con evidencia.',
+    'imagenes_urls': <String>[],
+    'fechas_faltas': ['2026-11-10'],
+    'clase_ids': [kClaseId],
+    'detalles': [
+      {
+        'id': 'd-3',
+        'clase_id': kClaseId,
+        'materia_nombre': kMateriaLarga,
+        'fecha_falta': '2026-11-10',
+        'estado_profesor': 'aplicado',
+      },
+    ],
+    'created_at': '2026-11-11T09:00:00Z',
+  },
+];
+
+// --- MockClient por rutas ---------------------------------------------------
+
+http.Response _json(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+/// Respuestas de ejemplo para los endpoints que usan las pantallas del harness.
+/// Todo lo no reconocido responde `[]` (igual que el resto de pruebas del repo).
+Future<http.Response> harnessHandler(http.Request req) async {
+  final path = req.url.path.replaceFirst(RegExp(r'^.*?/api'), '');
+  bool m(String pattern) => RegExp(pattern).hasMatch(path);
+
+  if (req.method == 'POST' && m(r'^/qr/generate$')) {
+    return _json({
+      'codigo': 'CP-QR-EJEMPLO-0123456789',
+      'expira_at': DateTime.now()
+          .add(const Duration(minutes: 3))
+          .toUtc()
+          .toIso8601String(),
+    }, 201);
+  }
+  if (m(r'/no-leidos-count$') ||
+      m(r'/pendientes-count$') ||
+      m(r'^/justificantes/materia/[^/]+/count$')) {
+    return _json({'count': 3});
+  }
+  if (m(r'^/academico/estudiantes/[^/]+/datos$')) return _json(_datosAlumno);
+  if (m(r'^/academico/profesores/[^/]+/materias$')) {
+    return _json([
+      {'id': 'mat-1', 'nom_mat': kMateriaLarga},
+      {'id': 'mat-2', 'nom_mat': 'Bases de Datos'},
+      {'id': 'mat-3', 'nom_mat': 'Ingeniería de Software'},
+    ]);
+  }
+  if (m(r'^/academico/tutores/[^/]+/grupos$')) {
+    return _json([
+      {'grupo': 'TI-401'},
+      {'grupo': 'TI-402'},
+    ]);
+  }
+  if (m(r'^/academico/alumnos/[^/]+/clases/[^/]+/estadisticas$')) {
+    return _json({
+      'total': 40,
+      'presentes': 34,
+      'faltas': 4,
+      'retardos': 2,
+      'justificados': 1,
+    });
+  }
+  if (m(r'^/academico/alumnos/[^/]+/clases/[^/]+/inasistencias$')) {
+    return _json([
+      {'fecha': '2026-11-03T08:00:00Z', 'estado': 'falta'},
+      {'fecha': '2026-11-10T08:00:00Z', 'estado': 'falta'},
+      {'fecha': '2026-11-17T08:00:00Z', 'estado': 'falta'},
+    ]);
+  }
+  if (m(r'^/academico/clases/[^/]+/asistencias-tabla$')) {
+    final alumnos = [
+      for (var i = 1; i <= 8; i++)
+        {
+          'id': 'a$i',
+          'nombre': i == 1
+              ? 'María Fernanda López Hernández de la Cruz'
+              : 'Alumno de Ejemplo $i',
+          'matricula': '20210001$i',
+        },
+    ];
+    final fechas = [
+      for (var d = 1; d <= 10; d++) '2026-11-${d.toString().padLeft(2, '0')}',
+    ];
+    const estados = ['presente', 'falta', 'retardo', 'justificado'];
+    return _json({
+      'alumnos': alumnos,
+      'fechas': fechas,
+      'asistencias': {
+        for (var i = 1; i <= 8; i++)
+          'a$i': {
+            for (var d = 0; d < fechas.length; d++)
+              fechas[d]: estados[(i + d) % estados.length],
+          },
+      },
+    });
+  }
+  if (m(r'^/justificantes/alumno/[^/]+/faltas-agrupadas$')) {
+    return _json([]);
+  }
+  if (m(r'^/justificantes/(alumno|tutor|profesor)/[^/]+(/aprobados)?$')) {
+    return _json(_justificantes);
+  }
+  if (m(r'^/users/[^/]+$')) {
+    return _json({
+      'id': kAlumnoId,
+      'nombre': 'María Fernanda López Hernández',
+      'rol': 'alumno',
+      'roles': ['alumno'],
+      'matricula': '2021000123',
+      'grupo': 'TI-401',
+    });
+  }
+  return http.Response('[]', 200,
+      headers: {'content-type': 'application/json; charset=utf-8'});
+}
+
+/// Instala servicios simulados (HTTP, caché en memoria, sin cola offline).
+void setUpHarnessServices() {
+  SharedPreferences.setMockInitialValues({});
+  OfflineCacheService().configureForTest(memoryOnly: true);
+  OfflineSyncQueueService().configureForTest(rootDir: null);
+  ApiClient().configureForTest(
+    token: 'token-de-prueba',
+    httpClient: MockClient(harnessHandler),
+  );
+}
+
+void tearDownHarnessServices() {
+  ApiClient().configureForTest(httpClient: null);
+  OfflineCacheService().configureForTest(rootDir: null, memoryOnly: false);
+}
+
+// --- Catálogo de pantallas --------------------------------------------------
+
+class HarnessScreen {
+  const HarnessScreen(this.id, this.rol, this.build);
+
+  /// Identificador legible (columna "pantalla" del reporte).
+  final String id;
+  final String rol;
+  final Widget Function() build;
+}
+
+/// Pantallas de inicio de los 3 roles a rediseñar + pantallas principales
+/// montables con mocks.
+List<HarnessScreen> harnessScreens() => [
+      HarnessScreen(
+        'Inicio Alumno (AsistenciasScreen)',
+        'alumno',
+        () => const AsistenciasScreen(
+          userId: kAlumnoId,
+          nombre: 'María Fernanda López Hernández',
+        ),
+      ),
+      HarnessScreen(
+        'Inicio Profesor (ProfessorDashboard)',
+        'profesor',
+        () => const ProfessorDashboard(
+          userId: kProfesorId,
+          nombre: 'Dra. Ana María Estrada Villalobos',
+          rol: 'Profesor',
+        ),
+      ),
+      HarnessScreen(
+        'Inicio Tutor (TutorScreen)',
+        'tutor',
+        () => const TutorScreen(
+          userId: kTutorId,
+          nombre: 'Mtro. Roberto Sánchez Gómez',
+        ),
+      ),
+      HarnessScreen(
+        'Asistencia por materia (AsistenciaMateriaScreen)',
+        'alumno',
+        () => const AsistenciaMateriaScreen(
+          materiaNombre: kMateriaLarga,
+          porcentaje: 85,
+          grupo: 'TI-401',
+          userId: kAlumnoId,
+          claseId: kClaseId,
+        ),
+      ),
+      HarnessScreen(
+        'Tabla de asistencias Profesor (AsistenciasMateriasScreen)',
+        'profesor',
+        () => const AsistenciasMateriasScreen(
+          claseId: kClaseId,
+          nombreMateria: kMateriaLarga,
+          grupo: 'TI-401',
+        ),
+      ),
+      HarnessScreen(
+        'Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen)',
+        'tutor',
+        () => const AsistenciasMateriasScreen(
+          claseId: kClaseId,
+          nombreMateria: kMateriaLarga,
+          grupo: 'TI-401',
+          soloLectura: true,
+        ),
+      ),
+      HarnessScreen(
+        'Justificantes Alumno (JustificantesAlumnoScreen)',
+        'alumno',
+        () => const JustificantesAlumnoScreen(userId: kAlumnoId),
+      ),
+      HarnessScreen(
+        'Justificantes Tutor (JustificantesTutorScreen)',
+        'tutor',
+        () => const JustificantesTutorScreen(tutorId: kTutorId),
+      ),
+      HarnessScreen(
+        'Justificantes Profesor (JustificantesProfesorScreen)',
+        'profesor',
+        () => const JustificantesProfesorScreen(
+          profesorId: kProfesorId,
+          materiaNombre: kMateriaLarga,
+          grupo: 'TI-401',
+          claseId: kClaseId,
+        ),
+      ),
+      HarnessScreen(
+        'QR del alumno (QRScreen)',
+        'alumno',
+        () => const QRScreen(userId: kAlumnoId),
+      ),
+    ];
+
+// --- Montaje de la app de prueba --------------------------------------------
+
+/// MaterialApp equivalente al de main.dart (tema + localización es-MX).
+Widget harnessApp(Widget home) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          primary: AppColors.primaryDark,
+        ),
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+      ),
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('es', 'MX'), Locale('en', 'US')],
+      home: home,
+    );
+
+/// Fija tamaño lógico y escala de texto. Devuelve la función de restauración.
+void applyViewConfig(WidgetTester tester, Size size, double scale) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+}
+
+void resetViewConfig(WidgetTester tester) {
+  tester.view.reset();
+  tester.platformDispatcher.clearTextScaleFactorTestValue();
+}
+
+/// Avanza frames sin `pumpAndSettle` (QR tiene Timer periódico y no "asienta").
+Future<void> pumpFrames(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+/// Desmonta el árbol (cancela timers/listeners de las pantallas).
+Future<void> unmountTree(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+// --- Captura de desbordes ---------------------------------------------------
+
+class OverflowFinding {
+  OverflowFinding({
+    required this.widget,
+    required this.location,
+    required this.pixels,
+    required this.side,
+  });
+
+  /// Tipo de widget causante (p. ej. Row, Column, Flex).
+  final String widget;
+
+  /// `lib/screens/x.dart:123` (relativo al paquete) o `?` si no se pudo extraer.
+  final String location;
+  final double pixels;
+  final String side;
+
+  String get key => '$widget @ $location';
+
+  @override
+  String toString() => '$key (${pixels.toStringAsFixed(2)} px, $side)';
+}
+
+class ProbeResult {
+  final List<OverflowFinding> overflows = [];
+
+  /// Otras excepciones (no overflow): primera línea del mensaje.
+  final List<String> otherErrors = [];
+
+  bool get ok => overflows.isEmpty;
+}
+
+final RegExp _overflowRe =
+    RegExp(r'overflowed by ([\d.]+) pixels? on the (\w+)');
+final RegExp _widgetRe =
+    RegExp(r'error-causing widget was:\s*\n\s*([^\n]+)\n\s*([^\n]+)');
+final RegExp _libLocRe = RegExp(r'(lib/[^\s:]+\.dart):(\d+)');
+
+void _recordError(FlutterErrorDetails d, ProbeResult res, Set<String> seen) {
+  final text = d.exceptionAsString();
+  // El nodo de diagnóstico de los detalles incluye "error-causing widget".
+  final deep = d.toDiagnosticsNode().toStringDeep();
+  final ov = _overflowRe.firstMatch(text);
+  if (ov != null || text.contains('overflowed')) {
+    final wm = _widgetRe.firstMatch(deep);
+    final widgetName = wm?.group(1)?.trim() ?? '?';
+    // Ubicación (archivo:línea) en lib/ donde se creó el widget.
+    final loc =
+        _libLocRe.firstMatch((wm?.group(2) ?? '').replaceAll('\\', '/'));
+    final finding = OverflowFinding(
+      widget: widgetName,
+      location: loc == null ? '?' : '${loc.group(1)}:${loc.group(2)}',
+      pixels: double.tryParse(ov?.group(1) ?? '') ?? 0,
+      side: ov?.group(2) ?? '?',
+    );
+    if (seen.add('${finding.key}|${finding.pixels}|${finding.side}')) {
+      res.overflows.add(finding);
+    }
+  } else {
+    final first = text.split('\n').first.trim();
+    if (seen.add('other|$first')) res.otherErrors.add(first);
+  }
+}
+
+/// Monta [screen] con la combinación dada, captura desbordes y desmonta.
+/// No falla por overflow ni por otras excepciones (quedan en el resultado).
+Future<ProbeResult> probeScreen(
+  WidgetTester tester,
+  HarnessScreen screen,
+  Size size,
+  double scale,
+) async {
+  final res = ProbeResult();
+  final seen = <String>{};
+  final previous = FlutterError.onError;
+  FlutterError.onError = (d) => _recordError(d, res, seen);
+  try {
+    applyViewConfig(tester, size, scale);
+    await tester.pumpWidget(harnessApp(screen.build()));
+    await pumpFrames(tester);
+    // Excepciones no pasadas por onError (poco comunes).
+    final pending = tester.takeException();
+    if (pending != null) {
+      res.otherErrors.add(pending.toString().split('\n').first);
+    }
+    await unmountTree(tester);
+  } finally {
+    FlutterError.onError = previous;
+    resetViewConfig(tester);
+  }
+  return res;
+}
+
+// --- Reporte ----------------------------------------------------------------
+
+class ComboResult {
+  ComboResult(this.screen, this.size, this.scale, this.result);
+  final HarnessScreen screen;
+  final Size size;
+  final double scale;
+  final ProbeResult result;
+}
+
+String buildBaselineReport(List<ComboResult> all) {
+  final b = StringBuffer();
+  final total = all.length;
+  final withOverflow = all.where((c) => !c.result.ok).length;
+  final totalFindings =
+      all.fold<int>(0, (s, c) => s + c.result.overflows.length);
+
+  b.writeln('# Línea base de desbordes (Fase 0 - rediseño UI)');
+  b.writeln();
+  b.writeln('Generado por `test/ui/responsive_baseline_test.dart` '
+      '(harness: `test/ui/responsive_harness.dart`). '
+      'Documenta el estado ACTUAL, antes de rediseñar.');
+  b.writeln();
+  b.writeln('- Tamaños lógicos: ${kHarnessSizes.map(sizeLabel).join(', ')}');
+  b.writeln('- Escalas de texto: ${kHarnessScales.map(scaleLabel).join(', ')}');
+  b.writeln('- Mecanismo: `tester.view.physicalSize` (DPR 1.0) + '
+      '`tester.platformDispatcher.textScaleFactorTestValue`.');
+  b.writeln('- Datos: MockClient con datos de ejemplo por rol '
+      '(nombres largos a propósito). Fuente de medición: $harnessFontName '
+      '(con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).');
+  b.writeln();
+  b.writeln('**Combinaciones: $total. Con overflow: $withOverflow. '
+      'Hallazgos únicos por combinación (suma): $totalFindings.**');
+  b.writeln();
+  b.writeln(
+      'Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.');
+  b.writeln();
+
+  // Matriz resumida.
+  b.writeln('## Resumen (n.º de desbordes; OK = 0) por pantalla x tamaño');
+  b.writeln();
+  b.writeln('Cada celda: escala 1.0 / 1.3 / 2.0.');
+  b.writeln();
+  b.writeln('| Pantalla | ${kHarnessSizes.map(sizeLabel).join(' | ')} |');
+  b.writeln('|---|${List.filled(kHarnessSizes.length, '---').join('|')}|');
+  final screens = <HarnessScreen>[];
+  for (final c in all) {
+    if (!screens.contains(c.screen)) screens.add(c.screen);
+  }
+  String cell(ComboResult? c) =>
+      c == null ? '-' : (c.result.ok ? 'OK' : '${c.result.overflows.length}');
+  for (final s in screens) {
+    final cells = <String>[];
+    for (final size in kHarnessSizes) {
+      final parts = <String>[];
+      for (final sc in kHarnessScales) {
+        final c =
+            all.where((x) => x.screen == s && x.size == size && x.scale == sc);
+        parts.add(cell(c.isEmpty ? null : c.first));
+      }
+      cells.add(parts.join(' / '));
+    }
+    b.writeln('| ${s.id} | ${cells.join(' | ')} |');
+  }
+  b.writeln();
+
+  // Detalle por pantalla.
+  b.writeln('## Hallazgos únicos por pantalla (peor caso)');
+  b.writeln();
+  for (final s in screens) {
+    final mine = all.where((c) => c.screen == s).toList();
+    final byKey = <String, List<ComboResult>>{};
+    final worst = <String, double>{};
+    for (final c in mine) {
+      for (final f in c.result.overflows) {
+        byKey.putIfAbsent(f.key, () => []).add(c);
+        if (f.pixels > (worst[f.key] ?? 0)) worst[f.key] = f.pixels;
+      }
+    }
+    final others = <String>{for (final c in mine) ...c.result.otherErrors};
+    b.writeln('### ${s.id} (rol: ${s.rol})');
+    b.writeln();
+    if (byKey.isEmpty && others.isEmpty) {
+      b.writeln('Sin desbordes en ${mine.length} combinaciones.');
+      b.writeln();
+      continue;
+    }
+    if (byKey.isNotEmpty) {
+      b.writeln('| Widget @ ubicación | Máx. px | Combinaciones afectadas |');
+      b.writeln('|---|---|---|');
+      final keys = byKey.keys.toList()
+        ..sort((a, c) => (worst[c] ?? 0).compareTo(worst[a] ?? 0));
+      for (final k in keys) {
+        final combos = byKey[k]!;
+        final shown = combos
+            .take(6)
+            .map((c) => '${sizeLabel(c.size)}@${scaleLabel(c.scale)}')
+            .join(', ');
+        final more = combos.length > 6 ? ' (+${combos.length - 6} más)' : '';
+        b.writeln('| `$k` | ${worst[k]!.toStringAsFixed(1)} | '
+            '${combos.length}/${mine.length}: $shown$more |');
+      }
+      b.writeln();
+    }
+    if (others.isNotEmpty) {
+      b.writeln('Otras excepciones (no overflow):');
+      for (final o in others) {
+        b.writeln('- $o');
+      }
+      b.writeln();
+    }
+  }
+
+  // Tabla completa.
+  b.writeln('## Tabla completa pantalla x tamaño x escala');
+  b.writeln();
+  b.writeln('| Pantalla | Tamaño | Escala | Resultado | Detalle |');
+  b.writeln('|---|---|---|---|---|');
+  for (final c in all) {
+    final status =
+        c.result.ok ? 'OK' : 'overflow (${c.result.overflows.length})';
+    final detail = c.result.overflows
+        .map((f) => '`${f.key}` ${f.pixels.toStringAsFixed(0)}px')
+        .join('<br>');
+    b.writeln(
+        '| ${c.screen.id} | ${sizeLabel(c.size)} | ${scaleLabel(c.scale)} '
+        '| $status | $detail |');
+  }
+  return b.toString();
+}
+
+void writeReport(String path, String content) {
+  final f = File(path);
+  f.parent.createSync(recursive: true);
+  f.writeAsStringSync(content, flush: true);
+  debugPrint('Reporte escrito en $path');
+}
+
+/// Ejecuta [body] sin que los errores de Flutter (overflow, asserts de
+/// ListTile, etc.) hagan fallar la prueba. Sirve para los goldens: el estado
+/// actual tiene desbordes conocidos (ver baseline_report.md) que no deben
+/// impedir fijar la imagen de referencia. Devuelve los errores capturados.
+Future<ProbeResult> runIgnoringFlutterErrors(
+  Future<void> Function() body,
+) async {
+  final res = ProbeResult();
+  final seen = <String>{};
+  final previous = FlutterError.onError;
+  FlutterError.onError = (d) => _recordError(d, res, seen);
+  try {
+    await body();
+  } finally {
+    FlutterError.onError = previous;
+  }
+  return res;
+}

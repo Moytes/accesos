@@ -1,0 +1,10 @@
+# Etiquetas de pruebas de UI (rediseño). Ver test/ui/README_GOLDENS.md.
+tags:
+  # Goldens "antes" (Alumno, Profesor, Tutor): solo referencia visual.
+  # No corren por defecto. Para correrlos/regenerarlos:
+  #   flutter test --run-skipped --tags goldens-antes --update-goldens test/ui/goldens_antes_test.dart
+  goldens-antes:
+    skip: "Referencia visual previa al rediseño; ejecutar con --run-skipped --tags goldens-antes"
+  # Pruebas estrictas de cero overflows: se activan en fases posteriores.
+  responsive-strict:
+    skip: "Se activa cuando cada pantalla termine su fase de rediseño"
