@@ -1,12 +1,13 @@
-import 'dart:io';
-import 'package:excel/excel.dart' as xl;
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../navigation/role_router.dart';
 import '../service/api_service.dart';
+import '../service/session_service.dart';
 import '../service/session_wrapper.dart';
+import '../theme/app_colors.dart';
+import '../widgets/common_widgets.dart';
+import '../widgets/lista_asistencia_dialog.dart';
 import 'materias.dart';
+import 'profile_screen.dart';
 import 'noticias_screen.dart';
 import 'justificantes_tutor_screen.dart'; // Import agregado
 
@@ -28,6 +29,8 @@ class _TutorScreenState extends State<TutorScreen> {
   final ApiService _apiService = ApiService();
   List<Map<String, dynamic>> _grupos = [];
   bool _isLoading = true;
+  bool _fromCache = false;
+  bool _isLoggingOut = false;
   String? _errorMessage;
   int _justificantesPendientes = 0; // Contador de justificantes pendientes
 
@@ -44,23 +47,128 @@ class _TutorScreenState extends State<TutorScreen> {
       _errorMessage = null;
     });
 
-    try {
-      final grupos = await _apiService.getGruposByTutor(widget.userId);
-      
-      if (mounted) {
-        setState(() {
-          _grupos = grupos;
-          _isLoading = false;
-        });
+    final r = await _apiService.getGruposByTutorResult(widget.userId);
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (r.data != null) {
+        _grupos = r.data!;
+        _fromCache = r.fromCache;
+      } else {
+        _errorMessage = r.userMessage;
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = 'Error al cargar grupos: $e';
-          _isLoading = false;
-        });
-      }
+    });
+  }
+
+  /// Elige grupo -> clase del grupo y abre la descarga de la lista oficial (DEV-14).
+  Future<void> _descargarListaOficial() async {
+    if (_grupos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No tienes grupos asignados.')),
+      );
+      return;
     }
+    Map<String, dynamic>? grupo = _grupos.first;
+    if (_grupos.length > 1) {
+      grupo = await _elegir<Map<String, dynamic>>(
+        titulo: 'Elige el grupo',
+        opciones: _grupos,
+        etiqueta: (g) => 'Grupo ${g['grupo'] ?? g['codigo'] ?? 'Sin nombre'}',
+      );
+    }
+    if (grupo == null || !mounted) return;
+    final nombreGrupo = (grupo['grupo'] ?? grupo['codigo'] ?? '').toString();
+
+    final r = await _apiService.getMateriasByGrupoResult(nombreGrupo);
+    if (!mounted) return;
+    final clases = r.data;
+    if (clases == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(r.userMessage),
+          backgroundColor: AppColors.dangerRed,
+        ),
+      );
+      return;
+    }
+    if (clases.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Este grupo no tiene clases registradas.')),
+      );
+      return;
+    }
+    final clase = await _elegir<Map<String, dynamic>>(
+      titulo: 'Elige la clase de $nombreGrupo',
+      opciones: clases,
+      etiqueta: (c) => (c['nombre'] ?? c['materia'] ?? 'Clase').toString(),
+    );
+    if (clase == null || !mounted) return;
+    await mostrarDialogoListaAsistencia(
+      context,
+      claseId: (clase['id'] ?? clase['clase_id'] ?? '').toString(),
+      titulo: '${clase['nombre'] ?? 'Clase'} · $nombreGrupo',
+    );
+  }
+
+  Future<T?> _elegir<T>({
+    required String titulo,
+    required List<T> opciones,
+    required String Function(T) etiqueta,
+  }) {
+    return showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                titulo,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+            ...opciones.map(
+              (o) => ListTile(
+                title: Text(etiqueta(o)),
+                onTap: () => Navigator.pop(ctx, o),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _cerrarSesion() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Cerrar sesión?'),
+        content: const Text('¿Estás seguro de que deseas cerrar sesión?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _isLoggingOut = true);
+    await _apiService.logout(widget.userId);
+    await SessionService().endSession();
+    if (!mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
   }
 
   // Método para cargar el contador de justificantes pendientes
@@ -94,60 +202,8 @@ class _TutorScreenState extends State<TutorScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.download, color: Colors.white),
-              tooltip: 'Exportar reporte de asistencias',
-              onPressed: () async {
-                final grupo = _grupos.isNotEmpty
-                    ? (_grupos.first['grupo'] ?? _grupos.first['codigo'])
-                        ?.toString()
-                    : null;
-                final rows = await _apiService.exportarReporteAsistencias(
-                  grupo: grupo,
-                );
-                if (!context.mounted) return;
-                if (rows.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _apiService.lastError ??
-                            'No hay registros disponibles para exportar.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                final excel = xl.Excel.createExcel();
-                const name = 'Tutorias';
-                excel.rename('Sheet1', name);
-                final sheet = excel[name];
-                final cols = rows.first.keys.toList();
-                for (int c = 0; c < cols.length; c++) {
-                  sheet
-                      .cell(xl.CellIndex.indexByColumnRow(
-                        columnIndex: c,
-                        rowIndex: 0,
-                      ))
-                      .value = cols[c];
-                }
-                for (int r = 0; r < rows.length; r++) {
-                  for (int c = 0; c < cols.length; c++) {
-                    sheet
-                        .cell(xl.CellIndex.indexByColumnRow(
-                          columnIndex: c,
-                          rowIndex: r + 1,
-                        ))
-                        .value = rows[r][cols[c]]?.toString() ?? '';
-                  }
-                }
-                final bytes = excel.encode();
-                if (bytes != null) {
-                  final dir = await getTemporaryDirectory();
-                  final file =
-                      '${dir.path}/reporte_tutor_${DateTime.now().millisecondsSinceEpoch}.xlsx';
-                  await File(file).writeAsBytes(bytes, flush: true);
-                  if (!context.mounted) return;
-                  await Share.shareXFiles([XFile(file)]);
-                }
-              },
+              tooltip: 'Lista oficial de asistencia',
+              onPressed: _descargarListaOficial,
             ),
             IconButton(
               icon: const Icon(Icons.newspaper, color: Colors.white),
@@ -201,10 +257,38 @@ class _TutorScreenState extends State<TutorScreen> {
                   ),
               ],
             ),
+            IconButton(
+              icon: const Icon(Icons.account_circle, color: Colors.white),
+              tooltip: 'Perfil',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProfileScreen(
+                    userId: widget.userId,
+                    nombre: widget.nombre,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: _isLoggingOut
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.logout, color: Colors.white),
+              tooltip: 'Cerrar sesión',
+              onPressed: _isLoggingOut ? null : _cerrarSesion,
+            ),
           ],
         ),
         body: Column(
           children: [
+            if (_fromCache) const CacheNoticeBar(),
             // Header con información del tutor
             Container(
               width: double.infinity,
@@ -315,6 +399,12 @@ class _TutorScreenState extends State<TutorScreen> {
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton.icon(
+                                    onPressed: _loadGrupos,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('Reintentar'),
+                                  ),
                                 ],
                               ),
                             )
@@ -395,6 +485,7 @@ class _TutorScreenState extends State<TutorScreen> {
             MaterialPageRoute(
               builder: (context) => MateriasScreen(
                 grupo: grupo['grupo'] ?? '',
+                soloLectura: true, // el tutor solo consulta asistencia
               ),
             ),
           );
@@ -402,4 +493,4 @@ class _TutorScreenState extends State<TutorScreen> {
       ),
     );
   }
-} 
+} 

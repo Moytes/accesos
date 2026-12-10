@@ -110,20 +110,36 @@ class _LoginScreenState extends State<LoginScreen> {
       final deviceInfo = kIsWeb
           ? 'Control+ Web'
           : 'Control+ ${Platform.operatingSystem}';
-      final user = await _apiService.login(
+      final result = await _apiService.loginResult(
         correo,
         password,
         deviceInfo: deviceInfo,
       );
+      final user = result.data;
 
       if (user != null) {
-        final rol = (user['rol'] ?? 'alumno').toString();
         final userId = user['id'].toString();
         final nombre = (user['nombre'] ?? 'Usuario').toString();
         final rawRoles = user['roles'];
-        final roles = rawRoles is List && rawRoles.isNotEmpty
-            ? rawRoles.map((e) => e.toString()).toList()
-            : <String>[rol];
+        final roles = rawRoles is List
+            ? rawRoles
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : <String>[];
+        var rol = (user['rol'] ?? '').toString().trim();
+        if (rol.isEmpty && roles.isNotEmpty) rol = roles.first;
+        if (roles.isEmpty && rol.isNotEmpty) roles.add(rol);
+
+        // Sin roles: no se asume 'alumno'. Se cierra la sesión recién abierta.
+        if (rol.isEmpty) {
+          await _apiService.logout(userId);
+          await SessionService().endSession();
+          _showMessage(
+            'Tu cuenta no tiene un rol asignado. Contacta a la administración.',
+          );
+          return;
+        }
 
         await SessionService().startSession(
           userId: userId,
@@ -153,8 +169,9 @@ class _LoginScreenState extends State<LoginScreen> {
           _navegarSegunRol(userId, nombre, rol);
         }
       } else {
+        // 403 = cuenta sin rol: se muestra el mensaje del backend tal cual.
         _showMessage(
-          _apiService.lastError ?? 'Correo o contraseña incorrectos',
+          result.message ?? result.userMessage,
         );
       }
     } catch (e) {
@@ -428,4 +445,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
+}

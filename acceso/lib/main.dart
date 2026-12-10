@@ -229,7 +229,7 @@ class _MyAppState extends State<MyApp> {
 
   void _configureAuthHandler() {
     ApiClient().onUnauthorized = () async {
-      await SessionService().endSession();
+      await SessionService().endSession(preserveQueue: true);
       final nav = _navigatorKey.currentState;
       final ctx = _navigatorKey.currentContext;
       if (nav != null) {

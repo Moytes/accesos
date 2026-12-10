@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'api_client.dart';
 
 class QueuedMutation {
   final String id;
@@ -117,7 +118,9 @@ class OfflineSyncQueueService {
 
   Future<void> setActiveUser(String? userId) async {
     final clean = (userId ?? '').trim();
-    _activeUserId = clean.isEmpty ? 'anon' : _sanitizeSegment(clean);
+    final next = clean.isEmpty ? 'anon' : _sanitizeSegment(clean);
+    if (next != _activeUserId) lastSyncError.value = null;
+    _activeUserId = next;
     final items = await _loadQueue(_activeUserId);
     pendingCount.value = items.length;
   }
@@ -236,6 +239,7 @@ class OfflineSyncQueueService {
     int processed = 0;
     int failedPermanent = 0;
     String? errMessage;
+    final rejected = <String>[];
 
     try {
       final uid = _activeUserId;
@@ -250,6 +254,14 @@ class OfflineSyncQueueService {
           if (resp.statusCode >= 200 && resp.statusCode < 300) {
             processed++;
             prefixesToInvalidate.addAll(item.invalidatePrefixes);
+          } else if (resp.statusCode == 401) {
+            // Sesión vencida: NO se descarta nada. La cola queda guardada por userId
+            // y se reintenta cuando el mismo usuario vuelva a iniciar sesión.
+            item.retryCount++;
+            remaining.addAll(items.sublist(i));
+            errMessage =
+                'Sesión vencida: los cambios pendientes se conservan y se enviarán al volver a iniciar sesión.';
+            break;
           } else if (resp.statusCode == 400 ||
               resp.statusCode == 403 ||
               resp.statusCode == 404 ||
@@ -257,10 +269,18 @@ class OfflineSyncQueueService {
               resp.statusCode == 422) {
             // Rechazo definitivo de dominio/validación: sacar de cola para no bloquear la fila
             failedPermanent++;
+            final detalle = ApiClient.extractErrorMessage(
+              resp,
+              fallback: 'Rechazado',
+            );
+            final motivo = resp.statusCode == 403
+                ? 'sin permiso para esta acción'
+                : detalle;
             errMessage =
-                '${item.description}: rechazado (${resp.statusCode})';
+                '${item.description}: rechazado (${resp.statusCode}) - $motivo';
+            rejected.add(errMessage);
           } else {
-            // Error transitorio (401, 5xx, rate-limit): conservar este y el resto en orden FIFO
+            // Error transitorio (5xx, rate-limit): conservar este y el resto en orden FIFO
             item.retryCount++;
             remaining.addAll(items.sublist(i));
             errMessage = 'Pendiente de reintento (HTTP ${resp.statusCode})';
@@ -281,7 +301,10 @@ class OfflineSyncQueueService {
         await _onInvalidatePrefixes!(prefixesToInvalidate.toList());
       }
 
-      lastSyncError.value = failedPermanent > 0 ? errMessage : null;
+      // Visible hasta que el usuario lo descarte (dismissSyncError).
+      if (rejected.isNotEmpty) {
+        lastSyncError.value = rejected.join('\n');
+      }
       final result = SyncRunResult(
         processed: processed,
         failedPermanent: failedPermanent,
@@ -295,6 +318,9 @@ class OfflineSyncQueueService {
       _activeSync = null;
     }
   }
+
+  /// Oculta el aviso de mutaciones rechazadas (el usuario ya lo vio).
+  void dismissSyncError() => lastSyncError.value = null;
 
   Future<void> clearUserQueue(String userId) async {
     final safeUid = _sanitizeSegment(userId.isEmpty ? 'anon' : userId);

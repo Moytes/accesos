@@ -154,6 +154,33 @@ class ApiClient {
     );
   }
 
+  /// GET de contenido binario (p. ej. xlsx). Usa un timeout de subida/descarga más amplio.
+  Future<http.Response> getBinary(String path, {String? accept}) async {
+    final headers = await _buildHeaders();
+    if (accept != null) headers['Accept'] = accept;
+    final client = _http;
+    final shouldClose = _overrideHttpClient == null;
+    try {
+      final resp = await client
+          .get(_uri(path), headers: headers)
+          .timeout(ApiConfig.uploadTimeout);
+      ConnectivityService().reportNetworkSuccess();
+      await _handleUnauthorized(resp.statusCode, true);
+      return resp;
+    } on TimeoutException {
+      ConnectivityService().reportNetworkFailure();
+      rethrow;
+    } on SocketException {
+      ConnectivityService().reportNetworkFailure();
+      rethrow;
+    } on http.ClientException {
+      ConnectivityService().reportNetworkFailure();
+      rethrow;
+    } finally {
+      if (shouldClose) client.close();
+    }
+  }
+
   Future<http.Response> post(
     String path, {
     Object? body,

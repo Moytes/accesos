@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
+import '../widgets/common_widgets.dart';
 import 'asistencias_materias_screen.dart';
 
 class MateriasScreen extends StatefulWidget {
   final String grupo;
 
+  /// Tutor: la asistencia se abre en solo lectura.
+  final bool soloLectura;
+
   const MateriasScreen({
     Key? key,
     required this.grupo,
+    this.soloLectura = false,
   }) : super(key: key);
 
   @override
@@ -19,6 +24,7 @@ class _MateriasScreenState extends State<MateriasScreen> {
   final ApiService _apiService = ApiService();
   List<Map<String, dynamic>> _materias = [];
   bool _isLoading = true;
+  bool _fromCache = false;
   String? _errorMessage;
 
   @override
@@ -33,24 +39,17 @@ class _MateriasScreenState extends State<MateriasScreen> {
       _errorMessage = null;
     });
 
-    try {
-      // Usar el método con información del profesor
-      final materias = await _apiService.getMateriasByGrupoConProfesor(widget.grupo);
-      
-      if (mounted) {
-        setState(() {
-          _materias = materias;
-          _isLoading = false;
-        });
+    final r = await _apiService.getMateriasByGrupoResult(widget.grupo);
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (r.data != null) {
+        _materias = r.data!;
+        _fromCache = r.fromCache;
+      } else {
+        _errorMessage = r.userMessage;
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = 'Error al cargar materias: $e';
-          _isLoading = false;
-        });
-      }
-    }
+    });
   }
 
   @override
@@ -72,6 +71,7 @@ class _MateriasScreenState extends State<MateriasScreen> {
         ),
         body: Column(
           children: [
+            if (_fromCache) const CacheNoticeBar(),
             // Header con información del grupo
             Container(
               width: double.infinity,
@@ -190,6 +190,12 @@ class _MateriasScreenState extends State<MateriasScreen> {
                                       color: Colors.grey[500],
                                     ),
                                   ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton.icon(
+                                    onPressed: _loadMaterias,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('Reintentar'),
+                                  ),
                                 ],
                               ),
                             )
@@ -223,6 +229,7 @@ class _MateriasScreenState extends State<MateriasScreen> {
             claseId: materia['id'],
             nombreMateria: materia['nombre'] ?? 'Materia',
             grupo: widget.grupo,
+            soloLectura: widget.soloLectura,
           ),
         ),
       );
@@ -343,4 +350,4 @@ class _MateriasScreenState extends State<MateriasScreen> {
     ),
   );
 }
-}
+}

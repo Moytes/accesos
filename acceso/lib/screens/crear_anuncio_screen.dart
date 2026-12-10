@@ -286,6 +286,7 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       for (final materiaId in materiasIds) {
         await _enviarNotificacionesPush(
           materiaId: materiaId,
+          claseId: _todasLasMaterias ? null : _claseIdSeleccionada,
           grupo: _todasLasMaterias ? null : _grupoSeleccionado,
           anuncioId: anuncioId,
         );
@@ -339,17 +340,12 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
 
   Future<void> _enviarNotificacionesPush({
     required String materiaId,
+    String? claseId,
     String? grupo,
     String? anuncioId,
   }) async {
     if (!ApiConfig.enablePushNotifications) return;
     try {
-      final tokens = await _api.obtenerTokensAlumnos(
-        materiaId: materiaId,
-        grupo: grupo,
-      );
-      if (tokens.isEmpty) return;
-
       final nombreProfesor = widget.nombreProfesor ?? 'Profesor';
       final materiaNombre = _todasLasMaterias
           ? (_materias.firstWhere(
@@ -374,7 +370,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       await _api.enviarNotificacionPush(
         titulo: tituloNotificacion,
         cuerpo: cuerpoNotificacion,
-        tokens: tokens,
+        // El servidor resuelve los tokens y valida que el destino sea tuyo (clase o grupo).
+        claseId: claseId,
+        materiaId: materiaId == claseId ? null : materiaId,
+        grupo: grupo,
         data: {
           'screen': 'notificaciones',
           'anuncio_id': anuncioId ?? '',

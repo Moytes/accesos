@@ -25,6 +25,8 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
   List<Map<String, dynamic>> _justificantes = [];
   bool _isLoading = true;
   bool _fromCache = false;
+  String? _errorCarga;
+  final Set<String> _pendientesEnvio = {}; // ids con revisión en cola offline
   String _filtroEstado = 'pendiente';
 
   @override
@@ -34,13 +36,20 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
   }
 
   Future<void> _cargar() async {
-    setState(() => _isLoading = true);
-    final list = await _apiService.getJustificantesByTutor(widget.tutorId);
+    setState(() {
+      _isLoading = true;
+      _errorCarga = null;
+    });
+    final r = await _apiService.getJustificantesByTutorResult(widget.tutorId);
     if (!mounted) return;
     setState(() {
-      _justificantes = list;
-      _fromCache = _apiService.lastDataFromCache;
       _isLoading = false;
+      if (r.data != null) {
+        _justificantes = r.data!;
+        _fromCache = r.fromCache;
+      } else {
+        _errorCarga = r.userMessage;
+      }
     });
   }
 
@@ -104,7 +113,7 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
     if (confirm != true || !mounted) return;
 
     final justId = justificante['id']?.toString() ?? '';
-    final ok = await _apiService.revisarJustificante(
+    final r = await _apiService.revisarJustificanteResult(
       justificanteId: justId,
       tutorId: widget.tutorId,
       nuevoEstado: nuevoEstado,
@@ -113,36 +122,38 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
 
     if (!mounted) return;
 
-    if (ok) {
-      final msg = _apiService.lastMutationQueuedOffline
-          ? 'Revisión guardada en cola offline. Se sincronizará automáticamente.'
-          : (aprobar
-              ? 'Justificante aprobado y notificado.'
-              : 'Justificante rechazado.');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: _apiService.lastMutationQueuedOffline
-              ? AppColors.warning
-              : AppColors.success,
-        ),
-      );
-      if (!_apiService.lastMutationQueuedOffline) {
-        await _cargar();
-      } else {
-        setState(() {
-          justificante['estado'] = nuevoEstado;
-        });
-      }
-    } else {
+    if (r.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _apiService.lastError ?? 'No se pudo procesar la revisión.',
+            aprobar
+                ? 'Justificante aprobado y notificado.'
+                : 'Justificante rechazado.',
           ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      await _cargar();
+    } else if (r.isPending) {
+      // Encolado: NO es un éxito, queda "Pendiente de envío".
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Pendiente de envío: la revisión se enviará al recuperar conexión.',
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      setState(() => _pendientesEnvio.add(justId));
+    } else {
+      // 403 sin permiso / 409 ya revisado / 422 inválido: mensaje del backend.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(r.userMessage),
           backgroundColor: AppColors.dangerRed,
         ),
       );
+      if (r.isConflict) await _cargar();
     }
   }
 
@@ -170,21 +181,9 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
         body: Column(
           children: [
             if (_fromCache)
-              Container(
-                width: double.infinity,
-                color: AppColors.surfaceSoftBlue,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                child: const Text(
-                  'Modo sin conexión: las revisiones se enviarán al recuperar señal.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+              const CacheNoticeBar(
+                text:
+                    'Sin conexión: datos guardados. Las revisiones quedarán pendientes de envío.',
               ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -204,7 +203,15 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
+                  : _errorCarga != null
+                      ? StateMessageView(
+                          icon: Icons.error_outline,
+                          title: 'No se pudieron cargar los justificantes',
+                          message: _errorCarga,
+                          isError: true,
+                          onRetry: _cargar,
+                        )
+                      : RefreshIndicator(
                       onRefresh: _cargar,
                       child: items.isEmpty
                           ? ListView(
@@ -222,6 +229,14 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
                                   style: TextStyle(
                                     color: Colors.grey[600],
                                     fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Center(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _cargar,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('Reintentar'),
                                   ),
                                 ),
                               ],
@@ -272,9 +287,12 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
         ? rawFechas.map((e) => e.toString()).join(', ')
         : (rawFechas?.toString() ?? '');
 
-    final color = estado == 'aprobado'
-        ? AppColors.success
-        : (estado == 'rechazado' ? AppColors.dangerRed : AppColors.warning);
+    final pendienteEnvio = _pendientesEnvio.contains(j['id']?.toString());
+    final color = pendienteEnvio
+        ? AppColors.warning
+        : (estado == 'aprobado'
+            ? AppColors.success
+            : (estado == 'rechazado' ? AppColors.dangerRed : AppColors.warning));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -327,7 +345,7 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    estado.toUpperCase(),
+                    pendienteEnvio ? 'PENDIENTE DE ENVÍO' : estado.toUpperCase(),
                     style: TextStyle(
                       color: color,
                       fontWeight: FontWeight.bold,
@@ -369,7 +387,22 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
               'Recibido: ${_formatDate(j['created_at'] ?? j['createdAt'])}',
               style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
             ),
-            if (estado == 'pendiente') ...[
+            if (pendienteEnvio) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.schedule_send,
+                      size: 16, color: AppColors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Tu revisión está en cola y se enviará al recuperar conexión.',
+                      style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (estado == 'pendiente') ...[
               const SizedBox(height: 12),
               Row(
                 children: [

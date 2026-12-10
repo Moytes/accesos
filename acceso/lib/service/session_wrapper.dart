@@ -41,7 +41,7 @@ class _SessionWrapperState extends State<SessionWrapper>
   void _handleSessionExpired() {
     if (!mounted || _expiredDialogVisible) return;
     _expiredDialogVisible = true;
-    _sessionService.endSession();
+    _sessionService.endSession(preserveQueue: true);
 
     showDialog<void>(
       context: context,

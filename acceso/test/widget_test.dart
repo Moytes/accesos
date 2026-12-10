@@ -12,6 +12,7 @@ import 'package:acceso/screens/noticias_screen.dart';
 import 'package:acceso/screens/notificaciones_screen.dart';
 import 'package:acceso/screens/psicologia_screens.dart';
 import 'package:acceso/screens/seguridad_screen.dart';
+import 'package:acceso/screens/tutor_screen.dart';
 import 'package:acceso/service/api_client.dart';
 import 'package:acceso/service/offline_cache_service.dart';
 import 'package:acceso/service/offline_sync_queue_service.dart';
@@ -276,7 +277,7 @@ void main() {
     );
     expect(
       RoleRouter.buildHomeForRole(rol: 'tutor', userId: 'u3'),
-      isA<ProfessorDashboard>(),
+      isA<TutorScreen>(),
     );
     expect(
       RoleRouter.buildHomeForRole(rol: 'admin', userId: 'u4'),

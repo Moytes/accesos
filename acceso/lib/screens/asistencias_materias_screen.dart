@@ -1,24 +1,32 @@
-import 'dart:io';
-import 'package:excel/excel.dart' as xl;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import '../models/tema_clase.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../widgets/common_widgets.dart';
+import '../widgets/lista_asistencia_dialog.dart';
 import 'qralumnos.dart';
+import 'temas_clase_screen.dart';
 
 class AsistenciasMateriasScreen extends StatefulWidget {
   final String claseId;
   final String nombreMateria;
   final String grupo;
 
+  /// Modo solo lectura (Tutor): sin edición de celdas, sin QR ni captura de temas.
+  final bool soloLectura;
+
+  /// Reservación de salón vinculada, si la app la conoce (se envía en el PATCH).
+  final String? reservacionId;
+
   const AsistenciasMateriasScreen({
     super.key,
     required this.claseId,
     required this.nombreMateria,
     required this.grupo,
+    this.soloLectura = false,
+    this.reservacionId,
   });
 
   @override
@@ -31,8 +39,11 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
   List<Map<String, dynamic>> _alumnos = [];
   List<String> _fechas = [];
   Map<String, Map<String, String>> _asistencias = {};
+  Map<String, TemaClase> _temasPorFecha = {};
+  final Set<String> _pendientes = {}; // celdas "uid|fecha" en cola offline
   bool _isLoading = true;
-  bool _isExporting = false;
+  bool _fromCache = false;
+  String? _errorCarga;
 
   @override
   void initState() {
@@ -40,10 +51,27 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     _cargarTabla();
   }
 
+  String _soloFecha(String raw) => raw.length >= 10 ? raw.substring(0, 10) : raw;
+
   Future<void> _cargarTabla() async {
-    setState(() => _isLoading = true);
-    final data = await _apiService.getAsistenciasTabla(widget.claseId);
+    setState(() {
+      _isLoading = true;
+      _errorCarga = null;
+    });
+    final tablaFuture = _apiService.getAsistenciasTablaResult(widget.claseId);
+    final temasFuture = _apiService.getTemasClase(widget.claseId);
+    final tablaRes = await tablaFuture;
+    final temasRes = await temasFuture;
     if (!mounted) return;
+
+    final data = tablaRes.data;
+    if (data == null) {
+      setState(() {
+        _errorCarga = tablaRes.userMessage;
+        _isLoading = false;
+      });
+      return;
+    }
 
     final rawAsist = (data['asistencias'] as Map?) ?? const {};
     final Map<String, Map<String, String>> parsed = {};
@@ -55,14 +83,49 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
       }
     });
 
+    final temas = <String, TemaClase>{};
+    for (final t in temasRes.data ?? const <TemaClase>[]) {
+      temas[t.fecha] = t;
+    }
+
     setState(() {
       _alumnos = List<Map<String, dynamic>>.from(
         data['alumnos'] as List? ?? const [],
       );
       _fechas = List<String>.from(data['fechas'] as List? ?? const []);
       _asistencias = parsed;
+      _temasPorFecha = temas;
+      _fromCache = tablaRes.fromCache;
       _isLoading = false;
     });
+  }
+
+  Future<void> _editarTema(String fecha) async {
+    if (widget.soloLectura) return;
+    final iso = _soloFecha(fecha);
+    final existente = _temasPorFecha[iso];
+    final ultima = _temasPorFecha.isEmpty
+        ? 1
+        : (_temasPorFecha.values.toList()
+              ..sort((x, y) => y.fecha.compareTo(x.fecha)))
+            .first
+            .unidad;
+    final ok = await mostrarDialogoTema(
+      context,
+      claseId: widget.claseId,
+      fecha: DateTime.tryParse(iso),
+      existente: existente,
+      unidadSugerida: ultima,
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tema guardado.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      await _cargarTabla();
+    }
   }
 
   String _formatFechaCorta(String raw) {
@@ -108,10 +171,16 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     String fecha,
     String? estadoActual,
   ) async {
+    if (widget.soloLectura) return; // Tutor: solo lectura
     String seleccionado = (estadoActual ?? 'presente').toLowerCase();
-    if (seleccionado == 'justificada') seleccionado = 'justificado';
     if (seleccionado == 'ausente') seleccionado = 'falta';
-    if (!['presente', 'falta', 'retardo', 'justificado'].contains(seleccionado)) {
+    // 'justificado' solo se aplica por el flujo de justificantes (manual => 422):
+    // la celda justificada no preselecciona ningún estado.
+    final esJustificado =
+        seleccionado == 'justificado' || seleccionado == 'justificada';
+    if (esJustificado) {
+      seleccionado = '';
+    } else if (!['presente', 'falta', 'retardo'].contains(seleccionado)) {
       seleccionado = 'presente';
     }
     bool primeraPasada = seleccionado == 'presente' || seleccionado == 'retardo';
@@ -130,6 +199,14 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                 'Fecha: $fecha',
                 style: TextStyle(color: Colors.grey[700], fontSize: 13),
               ),
+              if (esJustificado)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Esta celda está justificada por un justificante. Elige un nuevo estado solo si necesitas corregirla.',
+                    style: TextStyle(fontSize: 12, color: AppColors.warning),
+                  ),
+                ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -146,13 +223,6 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                     'retardo',
                     'Retardo (R)',
                     AppColors.warning,
-                    seleccionado,
-                    (v) => setDlgState(() => seleccionado = v),
-                  ),
-                  _estadoChip(
-                    'justificado',
-                    'Justificado (J)',
-                    AppColors.accentBlue,
                     seleccionado,
                     (v) => setDlgState(() => seleccionado = v),
                   ),
@@ -186,7 +256,8 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
               child: const Text('Cancelar'),
             ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed:
+                  seleccionado.isEmpty ? null : () => Navigator.pop(ctx, true),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryDark,
                 foregroundColor: Colors.white,
@@ -201,42 +272,41 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     if (guardado != true || !mounted) return;
     final uid = alumno['id']?.toString() ?? '';
 
-    try {
-      final ok = await _apiService.updateAsistencia(
-        widget.claseId,
-        uid,
-        fecha,
-        seleccionado,
-        primeraPasada: primeraPasada,
-        segundaPasada: segundaPasada,
-      );
-      if (!mounted) return;
+    final r = await _apiService.updateAsistenciaResult(
+      widget.claseId,
+      uid,
+      fecha,
+      seleccionado,
+      primeraPasada: primeraPasada,
+      segundaPasada: segundaPasada,
+      reservacionId: widget.reservacionId,
+    );
+    if (!mounted) return;
 
-      final queued = !ok && _apiService.lastMutationQueuedOffline;
-      if (ok || queued) {
-        setState(() {
-          _asistencias.putIfAbsent(uid, () => {})[fecha] = seleccionado;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              queued
-                  ? 'Asistencia guardada en cola offline. Se sincronizará automáticamente.'
-                  : 'Asistencia actualizada correctamente.',
-            ),
-            backgroundColor: queued ? AppColors.warning : AppColors.success,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('No se pudo actualizar: $e'),
-          backgroundColor: AppColors.dangerRed,
-        ),
-      );
+    if (r.isSuccess || r.isPending) {
+      setState(() {
+        _asistencias.putIfAbsent(uid, () => {})[fecha] = seleccionado;
+        if (r.isPending) {
+          _pendientes.add('$uid|$fecha');
+        } else {
+          _pendientes.remove('$uid|$fecha');
+        }
+      });
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          r.isPending
+              ? 'Pendiente de envío: se sincronizará al recuperar conexión.'
+              : (r.isSuccess
+                  ? 'Asistencia actualizada correctamente.'
+                  : r.userMessage),
+        ),
+        backgroundColor: r.isPending
+            ? AppColors.warning
+            : (r.isSuccess ? AppColors.success : AppColors.dangerRed),
+      ),
+    );
   }
 
   Widget _estadoChip(
@@ -260,126 +330,11 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     );
   }
 
-  Future<void> _exportarExcel() async {
-    if (_alumnos.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay registros para exportar.')),
+  Future<void> _descargarLista() => mostrarDialogoListaAsistencia(
+        context,
+        claseId: widget.claseId,
+        titulo: '${widget.nombreMateria} · ${widget.grupo}',
       );
-      return;
-    }
-
-    setState(() => _isExporting = true);
-    try {
-      final excel = xl.Excel.createExcel();
-      const sheetName = 'Asistencias';
-      excel.rename('Sheet1', sheetName);
-      final sheet = excel[sheetName];
-
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
-          'REGISTRO DE ASISTENCIAS - CONTROL+';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value =
-          'Materia: ${widget.nombreMateria} | Grupo: ${widget.grupo}';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 2)).value =
-          'Exportado: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}';
-
-      const headerRow = 4;
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: headerRow)).value =
-          'Alumno';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: headerRow)).value =
-          'Matrícula';
-
-      for (int i = 0; i < _fechas.length; i++) {
-        sheet
-            .cell(xl.CellIndex.indexByColumnRow(
-              columnIndex: 2 + i,
-              rowIndex: headerRow,
-            ))
-            .value = _formatFechaCorta(_fechas[i]);
-      }
-
-      final baseCol = 2 + _fechas.length;
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol, rowIndex: headerRow)).value =
-          'Presentes';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 1, rowIndex: headerRow)).value =
-          'Justificados';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 2, rowIndex: headerRow)).value =
-          'Retardos';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 3, rowIndex: headerRow)).value =
-          'Faltas';
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 4, rowIndex: headerRow)).value =
-          '% Asistencia';
-
-      for (int r = 0; r < _alumnos.length; r++) {
-        final al = _alumnos[r];
-        final uid = al['id']?.toString() ?? '';
-        final row = headerRow + 1 + r;
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row)).value =
-            al['nombre']?.toString() ?? '';
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: row)).value =
-            al['matricula']?.toString() ?? '';
-
-        int p = 0, j = 0, ret = 0, f = 0, reg = 0;
-        for (int c = 0; c < _fechas.length; c++) {
-          final est = _asistencias[uid]?[_fechas[c]];
-          final code = _codigoCelda(est);
-          sheet
-              .cell(xl.CellIndex.indexByColumnRow(
-                columnIndex: 2 + c,
-                rowIndex: row,
-              ))
-              .value = code;
-          if (code != '-') {
-            reg++;
-            if (code == 'P') p++;
-            if (code == 'J') j++;
-            if (code == 'R') ret++;
-            if (code == 'F') f++;
-          }
-        }
-        final pct = reg > 0 ? ((p + j + (ret * 0.5)) / reg) * 100.0 : 100.0;
-
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol, rowIndex: row)).value = p;
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 1, rowIndex: row)).value = j;
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 2, rowIndex: row)).value = ret;
-        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: baseCol + 3, rowIndex: row)).value = f;
-        sheet
-            .cell(xl.CellIndex.indexByColumnRow(
-              columnIndex: baseCol + 4,
-              rowIndex: row,
-            ))
-            .value = '${pct.toStringAsFixed(1)}%';
-      }
-
-      final bytes = excel.encode();
-      if (bytes == null) {
-        throw Exception('No se pudieron generar los bytes del Excel.');
-      }
-
-      final dir = await getTemporaryDirectory();
-      final cleanMat = widget.nombreMateria
-          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final filePath =
-          '${dir.path}/asistencias_${cleanMat}_${widget.grupo}.xlsx';
-      final file = File(filePath);
-      await file.writeAsBytes(bytes, flush: true);
-
-      if (!mounted) return;
-      await Share.shareXFiles(
-        [XFile(filePath)],
-        text: 'Asistencias ${widget.nombreMateria} - Grupo ${widget.grupo}',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al exportar Excel: $e'),
-          backgroundColor: AppColors.dangerRed,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isExporting = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -400,33 +355,42 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Pase QR',
-              icon: const Icon(Icons.qr_code_2),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ClaseQrScreen(
-                    claseId: widget.claseId,
-                    nombreMateria: widget.nombreMateria,
-                    grupo: widget.grupo,
+            if (!widget.soloLectura)
+              IconButton(
+                tooltip: 'Pase QR',
+                icon: const Icon(Icons.qr_code_2),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ClaseQrScreen(
+                      claseId: widget.claseId,
+                      nombreMateria: widget.nombreMateria,
+                      grupo: widget.grupo,
+                    ),
                   ),
                 ),
               ),
+            IconButton(
+              tooltip: widget.soloLectura ? 'Ver temas' : 'Temas por fecha',
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TemasClaseScreen(
+                      claseId: widget.claseId,
+                      titulo: '${widget.nombreMateria} · ${widget.grupo}',
+                      soloLectura: widget.soloLectura,
+                    ),
+                  ),
+                );
+                if (mounted) _cargarTabla();
+              },
             ),
             IconButton(
-              tooltip: 'Exportar Excel',
-              icon: _isExporting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.download),
-              onPressed: _isExporting ? null : _exportarExcel,
+              tooltip: 'Lista oficial (Excel)',
+              icon: const Icon(Icons.download),
+              onPressed: _descargarLista,
             ),
             IconButton(
               tooltip: 'Actualizar',
@@ -437,12 +401,23 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : _alumnos.isEmpty
-                ? const Center(
-                    child: Text('No hay alumnos registrados en esta clase.'),
+            : _errorCarga != null
+                ? StateMessageView(
+                    icon: Icons.error_outline,
+                    title: 'No se pudo cargar la tabla de asistencias',
+                    message: _errorCarga,
+                    isError: true,
+                    onRetry: _cargarTabla,
+                  )
+                : _alumnos.isEmpty
+                ? StateMessageView(
+                    icon: Icons.people_outline,
+                    title: 'No hay alumnos registrados en esta clase',
+                    onRetry: _cargarTabla,
                   )
                 : Column(
                     children: [
+                      if (_fromCache) const CacheNoticeBar(),
                       Container(
                         width: double.infinity,
                         color: Colors.white,
@@ -459,7 +434,9 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                             _legend('J', 'Justificado', AppColors.accentBlue),
                             _legend('F', 'Falta', AppColors.dangerRed),
                             Text(
-                              '· Toca cualquier celda para editar',
+                              widget.soloLectura
+                                  ? '· Solo lectura (tutor)'
+                                  : '· Toca una celda para editar · Toca una fecha para capturar su tema',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: Colors.grey[600],
@@ -493,11 +470,30 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                                 ),
                                 ..._fechas.map(
                                   (f) => DataColumn(
-                                    label: Text(
-                                      _formatFechaCorta(f),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
+                                    label: InkWell(
+                                      onTap: widget.soloLectura
+                                          ? null
+                                          : () => _editarTema(f),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            _formatFechaCorta(f),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            _temasPorFecha[_soloFecha(f)] != null
+                                                ? 'U${_temasPorFecha[_soloFecha(f)]!.unidad}'
+                                                : (widget.soloLectura ? '' : '+ tema'),
+                                            style: const TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -556,6 +552,13 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                                               color: color.withOpacity(0.14),
                                               borderRadius:
                                                   BorderRadius.circular(8),
+                                              border: _pendientes
+                                                      .contains('$uid|$f')
+                                                  ? Border.all(
+                                                      color: AppColors.warning,
+                                                      width: 2,
+                                                    )
+                                                  : null,
                                             ),
                                             child: Text(
                                               code,
@@ -566,8 +569,9 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
                                             ),
                                           ),
                                         ),
-                                        onTap: () =>
-                                            _editarCelda(al, f, rawEst),
+                                        onTap: widget.soloLectura
+                                            ? null
+                                            : () => _editarCelda(al, f, rawEst),
                                       );
                                     }),
                                     DataCell(

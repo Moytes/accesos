@@ -7,10 +7,13 @@ import '../screens/noticias_screen.dart';
 import '../screens/psicologia_screens.dart';
 import '../screens/qralumnos.dart';
 import '../screens/seguridad_screen.dart';
+import '../screens/sin_acceso_screen.dart';
+import '../screens/tutor_screen.dart';
 import '../service/session_service.dart';
 import '../theme/app_colors.dart';
 
 /// Enrutador centralizado para los 8 roles oficiales del Backend v2.
+/// Un rol vacío o desconocido NO cae en ninguna pantalla funcional: muestra "Sin acceso".
 class RoleRouter {
   RoleRouter._();
 
@@ -29,11 +32,8 @@ class RoleRouter {
           rol: 'Profesor',
         );
       case 'tutor':
-        return ProfessorDashboard(
-          userId: userId,
-          nombre: nombre,
-          rol: 'Tutor',
-        );
+        // Inicio propio del Tutor (solo lectura de asistencia, sin citas psicológicas).
+        return TutorScreen(userId: userId, nombre: nombre);
       case 'admin':
         return AdminScreen(userId: userId, nombre: nombre);
       case 'administrativo':
@@ -45,7 +45,7 @@ class RoleRouter {
       case 'marketing':
         return MarketingDashboardScreen(userId: userId, nombre: nombre);
       default:
-        return AsistenciasScreen(userId: userId, nombre: nombre);
+        return SinAccesoScreen(userId: userId, nombre: nombre, rol: rol);
     }
   }
 
@@ -95,8 +95,17 @@ class RoleSwitcherButton extends StatelessWidget {
       icon: Icon(Icons.swap_horiz_rounded, color: iconColor),
       onSelected: (nuevoRol) async {
         if (nuevoRol.toLowerCase() == currentRole.toLowerCase()) return;
-        await SessionService().switchActiveRole(nuevoRol);
+        final cambiado = await SessionService().switchActiveRole(nuevoRol);
         if (!context.mounted) return;
+        if (!cambiado) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No tienes asignado ese rol.'),
+              backgroundColor: AppColors.dangerRed,
+            ),
+          );
+          return;
+        }
         RoleRouter.navigateToRoleHome(
           context,
           rol: nuevoRol,

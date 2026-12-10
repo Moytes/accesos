@@ -113,20 +113,20 @@ class _JustificantesProfesorScreenState
     if (comentario == null || !mounted) return;
 
     final detalleId = detalle['id']?.toString() ?? '';
-    final ok = await _apiService.dictaminarDetalleJustificante(
+    final r = await _apiService.dictaminarDetalleJustificanteResult(
       detalleId: detalleId,
       estadoProfesor: aceptar ? 'aplicado' : 'rechazado',
       comentario: comentario,
     );
     if (!mounted) return;
 
-    if (ok) {
-      final queued = _apiService.lastMutationQueuedOffline;
+    if (r.isSuccess || r.isPending) {
+      final queued = r.isPending;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             queued
-                ? 'Dictamen guardado offline. Se sincronizará al conectarse.'
+                ? 'Pendiente de envío: el dictamen se enviará al conectarse.'
                 : (aceptar
                     ? 'Asistencia marcada como justificada.'
                     : 'Detalle rechazado.'),
@@ -144,9 +144,7 @@ class _JustificantesProfesorScreenState
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            _apiService.lastError ?? 'Error dictaminando justificante.',
-          ),
+          content: Text(r.userMessage),
           backgroundColor: AppColors.dangerRed,
         ),
       );
@@ -174,7 +172,7 @@ class _JustificantesProfesorScreenState
         ? cidsRaw.map((e) => e.toString()).toList()
         : [widget.claseId];
 
-    final ok = await _apiService.aplicarJustificanteGeneral(
+    final r = await _apiService.aplicarJustificanteGeneralResult(
       justificanteId: j['id']?.toString() ?? '',
       userId: (j['user_id'] ?? j['userId'] ?? '').toString(),
       claseIds: claseIds,
@@ -184,13 +182,13 @@ class _JustificantesProfesorScreenState
     );
     if (!mounted) return;
 
-    if (ok) {
-      final queued = _apiService.lastMutationQueuedOffline;
+    if (r.isSuccess || r.isPending) {
+      final queued = r.isPending;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             queued
-                ? 'Dictamen en cola offline. Se aplicará al reconectar.'
+                ? 'Pendiente de envío: el dictamen se aplicará al reconectar.'
                 : (aceptar
                     ? 'Justificación aplicada a la asistencia.'
                     : 'Justificación marcada como no aceptada.'),
@@ -202,9 +200,7 @@ class _JustificantesProfesorScreenState
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            _apiService.lastError ?? 'No se pudo procesar el justificante.',
-          ),
+          content: Text(r.userMessage),
           backgroundColor: AppColors.dangerRed,
         ),
       );

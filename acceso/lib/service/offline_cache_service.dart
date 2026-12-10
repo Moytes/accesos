@@ -17,6 +17,10 @@ class OfflineCacheService {
     'qr_dynamic',
     'notas_clinicas',
     'citas_psicologicas_notas',
+    // Citas psicológicas: contienen datos clínicos/personales (DEV-10).
+    'psi_citas',
+    'psi_cita_',
+    'citas_psicologicas',
   ];
 
   String _activeUserId = 'anon';

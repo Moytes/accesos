@@ -134,6 +134,25 @@ class OfflineStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final queue = OfflineSyncQueueService();
+    return ValueListenableBuilder<String?>(
+      valueListenable: queue.lastSyncError,
+      builder: (context, syncError, _) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (syncError != null && syncError.isNotEmpty)
+              SyncErrorBanner(message: syncError, onDismiss: queue.dismissSyncError),
+            if (syncError != null && syncError.isNotEmpty)
+              const SizedBox(height: 6),
+            _buildStatus(context),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatus(BuildContext context) {
     final connectivity = ConnectivityService();
     final queue = OfflineSyncQueueService();
 
@@ -161,13 +180,13 @@ class OfflineStatusBanner extends StatelessWidget {
 
                 String text;
                 if (!online && pending > 0) {
-                  text = 'Sin conexión • $pending cambio(s) en cola';
+                  text = 'Sin conexión • $pending cambio(s) pendiente(s) de envío';
                 } else if (!online) {
                   text = 'Modo sin conexión • Mostrando datos guardados';
                 } else if (syncing) {
                   text = 'Sincronizando $pending cambio(s)...';
                 } else {
-                  text = '$pending cambio(s) listos para sincronizar';
+                  text = '$pending cambio(s) pendiente(s) de envío';
                 }
 
                 return Material(
@@ -244,6 +263,69 @@ class OfflineStatusBanner extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Aviso visible cuando una mutación encolada fue rechazada por el servidor (403/409/422).
+class SyncErrorBanner extends StatelessWidget {
+  final String message;
+  final VoidCallback onDismiss;
+
+  const SyncErrorBanner({
+    super.key,
+    required this.message,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 360),
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(
+          color: AppColors.dangerRed.withOpacity(0.96),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.22),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(Icons.error_outline, color: Colors.white, size: 16),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Un cambio guardado sin conexión fue rechazado:\n$message',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Descartar aviso',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              icon: const Icon(Icons.close, color: Colors.white, size: 16),
+              onPressed: onDismiss,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -428,6 +510,106 @@ class EvidencePreviewStrip extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+
+/// Estado vacío o de error con texto y acción de reintentar (DEV-09).
+/// Usar [isError]=true para distinguir un fallo (rojo, "no se pudo cargar")
+/// de una lista legítimamente vacía.
+class StateMessageView extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? message;
+  final bool isError;
+  final VoidCallback? onRetry;
+  final String retryLabel;
+
+  const StateMessageView({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.isError = false,
+    this.onRetry,
+    this.retryLabel = 'Reintentar',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? AppColors.dangerRed : Colors.grey[600]!;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 62, color: isError ? color : Colors.grey[400]),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (message != null && message!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey[600], fontSize: 13.5),
+              ),
+            ],
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: Text(retryLabel),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Franja que indica que los datos mostrados provienen de la caché local.
+class CacheNoticeBar extends StatelessWidget {
+  final String text;
+  const CacheNoticeBar({
+    super.key,
+    this.text = 'Sin conexión: mostrando datos guardados en el dispositivo.',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: AppColors.surfaceSoftBlue,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded,
+              size: 14, color: AppColors.primaryDark),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

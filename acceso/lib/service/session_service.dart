@@ -156,14 +156,21 @@ class SessionService {
     _startInactivityTimer();
   }
 
-  Future<void> switchActiveRole(String newRole) async {
-    if (!_isSessionActive) return;
-    _rol = newRole;
-    if (!_roles.any((r) => r.toLowerCase() == newRole.toLowerCase())) {
-      _roles.add(newRole);
-    }
+  /// Cambia el rol activo SOLO si el usuario ya lo tiene asignado.
+  /// Devuelve false (sin cambios) si no hay sesión o el rol no pertenece al usuario.
+  Future<bool> switchActiveRole(String newRole) async {
+    if (!_isSessionActive) return false;
+    final target = newRole.trim().toLowerCase();
+    if (target.isEmpty) return false;
+    final match = _roles.cast<String?>().firstWhere(
+          (r) => r!.trim().toLowerCase() == target,
+          orElse: () => null,
+        );
+    if (match == null) return false;
+    _rol = match;
     activeRoleNotifier.value = _rol;
     await _guardarSesion();
+    return true;
   }
 
   Future<void> _guardarSesion() async {
@@ -258,7 +265,11 @@ class SessionService {
   }
 
   // ─── CERRAR SESIÓN ──────────────────────────────────────────────────
-  Future<void> endSession() async {
+  /// Cierra la sesión local.
+  /// [preserveQueue]=true (401 / expiración) conserva la cola offline del usuario
+  /// en disco (por userId) hasta que el mismo usuario vuelva a iniciar sesión.
+  /// En un cierre voluntario se purga la cola de ese usuario.
+  Future<void> endSession({bool preserveQueue = false}) async {
     final previousUid = _userId;
     _inactivityTimer?.cancel();
     _lastActivityTime = null;
@@ -278,7 +289,9 @@ class SessionService {
     await ApiClient().clearToken();
     if (previousUid != null && previousUid.isNotEmpty) {
       await OfflineCacheService().clearUserCache(previousUid);
-      await OfflineSyncQueueService().clearUserQueue(previousUid);
+      if (!preserveQueue) {
+        await OfflineSyncQueueService().clearUserQueue(previousUid);
+      }
     }
     OfflineCacheService().setActiveUser(null);
     await OfflineSyncQueueService().setActiveUser(null);

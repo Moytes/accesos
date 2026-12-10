@@ -13,7 +13,6 @@ import 'noticias_screen.dart';
 import 'pedir_salon_screen.dart';
 import 'profile_screen.dart';
 import 'qralumnos.dart';
-import 'tutor_screen.dart';
 
 class ProfessorDashboard extends StatefulWidget {
   final String userId;
@@ -226,7 +225,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
     return SessionWrapper(
       child: Scaffold(
         backgroundColor: const Color(0xFFE8E8E8),
-        drawer: widget.rol == 'Tutor' ? _buildDrawer(context) : null,
         body: RefreshIndicator(
           onRefresh: _cargarMaterias,
           color: const Color(0xFF004C8C),
@@ -566,24 +564,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
                 ),
                 child: Row(
                   children: [
-                    if (widget.rol == 'Tutor')
-                      Builder(
-                        builder: (context) => IconButton(
-                          padding: const EdgeInsets.all(6),
-                          constraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 36,
-                          ),
-                          icon: const Icon(
-                            Icons.menu,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                          onPressed: () {
-                            Scaffold.of(context).openDrawer();
-                          },
-                        ),
-                      ),
                     const Expanded(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -603,7 +583,7 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         RoleSwitcherButton(
-                          currentRole: widget.rol ?? 'profesor',
+                          currentRole: 'profesor',
                           userId: widget.userId,
                           nombre: widget.nombre,
                         ),
@@ -746,7 +726,7 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  widget.rol == 'Tutor' ? 'TUTOR' : 'PROFESOR',
+                  'PROFESOR',
                   style: const TextStyle(
                     color: Color(0xFFFFB800),
                     fontSize: 15,
@@ -1112,101 +1092,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // ─── BUILD DRAWER ──────────────────────────────────────────────────
-  Widget _buildDrawer(BuildContext context) {
-    return Drawer(
-      child: Container(
-        color: Colors.white,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF004C8C),
-                    Color(0xFF4A9FD8),
-                  ],
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  const Icon(
-                    Icons.school,
-                    color: Colors.white,
-                    size: 40,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    widget.nombre ?? 'Tutor',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Text(
-                    'Menú de Tutor',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.groups,
-                color: Color(0xFF004C8C),
-              ),
-              title: const Text(
-                'Grupos Tutorados',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => TutorScreen(
-                      userId: widget.userId,
-                      nombre: widget.nombre,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(
-                Icons.home,
-                color: Color(0xFF004C8C),
-              ),
-              title: const Text(
-                'Inicio',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-          ],
-        ),
       ),
     );
   }

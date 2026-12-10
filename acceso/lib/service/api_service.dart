@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
+import '../models/lista_asistencia_archivo.dart';
+import '../models/tema_clase.dart';
 import 'api_client.dart';
+import 'api_result.dart';
 import 'connectivity_service.dart';
 import 'offline_cache_service.dart';
 import 'offline_sync_queue_service.dart';
@@ -92,6 +95,118 @@ class ApiService {
         .toList();
   }
 
+  // ─── RESULTADOS TIPADOS (DEV-09) ──────────────────────────────────────────
+  // Sin estado compartido: cada llamada devuelve su propio ApiResult.
+
+  /// Lectura SWR que devuelve [ApiResult] (datos, código, mensaje, fromCache).
+  Future<ApiResult<T>> _getResult<T>({
+    required String cacheKey,
+    required String path,
+    required T Function(dynamic decoded) parser,
+    Duration? maxAge,
+  }) async {
+    try {
+      final response = await _client.get(path);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        await _cache.saveJson(cacheKey, decoded);
+        return ApiResult.success(parser(decoded));
+      }
+      if (response.statusCode >= 500) {
+        final cached = await _cache.readJson<dynamic>(cacheKey, maxAge: maxAge);
+        if (cached != null) {
+          return ApiResult.success(
+            parser(cached),
+            fromCache: true,
+            message: 'El servidor no respondió; se muestran datos guardados.',
+          );
+        }
+      }
+      return ApiResult.fromResponse(response);
+    } catch (e) {
+      debugPrint('ApiService GET result ($path): $e');
+      if (ApiClient.isConnectivityError(e) ||
+          !ConnectivityService().isOnline.value) {
+        final cached = await _cache.readJson<dynamic>(cacheKey, maxAge: maxAge);
+        if (cached != null) {
+          return ApiResult.success(
+            parser(cached),
+            fromCache: true,
+            message: 'Sin conexión; se muestran datos guardados.',
+          );
+        }
+        return ApiResult.failure(
+          networkError: true,
+          message: 'Sin conexión al servidor',
+        );
+      }
+      return ApiResult.failure(message: 'Respuesta inesperada del servidor.');
+    }
+  }
+
+  /// Mutación que devuelve [ApiResult]. Si [queueDescription] != null y no hay
+  /// red, la encola y devuelve `ApiResult.queued()` (Pendiente de envío).
+  Future<ApiResult<T>> _mutateResult<T>({
+    required String method,
+    required String path,
+    Map<String, dynamic>? body,
+    T Function(dynamic decoded)? parser,
+    List<String> invalidate = const [],
+    String? queueDescription,
+    String? dedupeKey,
+  }) async {
+    try {
+      final response =
+          await _client.sendDynamic(method, path, body: body, includeAuth: true);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        for (final p in invalidate) {
+          await _cache.invalidatePrefix(p);
+        }
+        T? data;
+        if (parser != null && response.body.trim().isNotEmpty) {
+          try {
+            data = parser(jsonDecode(response.body));
+          } catch (_) {
+            data = null;
+          }
+        }
+        return ApiResult.success(data, statusCode: response.statusCode);
+      }
+      return ApiResult.fromResponse(response);
+    } catch (e) {
+      debugPrint('ApiService $method result ($path): $e');
+      final offline = ApiClient.isConnectivityError(e) ||
+          !ConnectivityService().isOnline.value;
+      if (offline && queueDescription != null) {
+        await _queue.enqueue(
+          method: method,
+          path: path,
+          body: body ?? const {},
+          description: queueDescription,
+          dedupeKey: dedupeKey,
+          invalidatePrefixes: invalidate,
+        );
+        return ApiResult.queued();
+      }
+      if (offline) {
+        return ApiResult.failure(
+          networkError: true,
+          message: 'Se requiere conexión a internet para esta acción.',
+        );
+      }
+      return ApiResult.failure(message: 'Error inesperado: $e');
+    }
+  }
+
+  /// Sincroniza el estado legacy (`lastError`) para pantallas de otros roles
+  /// que aún no usan [ApiResult].
+  ApiResult<T> _legacy<T>(ApiResult<T> r) {
+    lastError = r.isFailure ? r.userMessage : null;
+    lastDataFromCache = r.fromCache;
+    lastMutationQueuedOffline = r.queuedOffline;
+    return r;
+  }
+
   // ─── AUTENTICACIÓN Y SESIÓN ───────────────────────────────────────────────
 
   Future<Map<String, dynamic>?> login(
@@ -99,7 +214,17 @@ class ApiService {
     String password, {
     String? deviceInfo,
   }) async {
-    lastError = null;
+    final r = await loginResult(correo, password, deviceInfo: deviceInfo);
+    lastError = r.isFailure ? (r.message ?? r.userMessage) : null;
+    return r.data;
+  }
+
+  /// Login con resultado tipado. 403 = cuenta sin rol asignado (mensaje del backend).
+  Future<ApiResult<Map<String, dynamic>>> loginResult(
+    String correo,
+    String password, {
+    String? deviceInfo,
+  }) async {
     try {
       final response = await _client.post(
         '/auth/login',
@@ -127,21 +252,42 @@ class ApiService {
             await _cache.saveJson('user_$uid', user, userId: uid);
           }
           user['sessionId'] = payload['sessionId'];
+          return ApiResult.success(user);
         }
-        return user;
+        return ApiResult.failure(
+          statusCode: 200,
+          message: 'Respuesta de inicio de sesión incompleta.',
+        );
       }
 
-      lastError = ApiClient.extractErrorMessage(
-        response,
-        fallback: 'Correo o contraseña incorrectos.',
+      if (response.statusCode == 403) {
+        // Usuario sin roles: se muestra el mensaje del backend y NO se asume 'alumno'.
+        return ApiResult.failure(
+          statusCode: 403,
+          message: ApiClient.extractErrorMessage(
+            response,
+            fallback:
+                'Tu cuenta no tiene un rol asignado. Contacta a la administración.',
+          ),
+        );
+      }
+
+      return ApiResult.failure(
+        statusCode: response.statusCode,
+        message: ApiClient.extractErrorMessage(
+          response,
+          fallback: 'Correo o contraseña incorrectos.',
+        ),
       );
-      return null;
     } catch (e) {
       debugPrint('Error en login: $e');
-      lastError = ApiClient.isConnectivityError(e)
-          ? 'No se pudo conectar con el servidor. Verifica tu conexión a internet.'
-          : 'Error al iniciar sesión: $e';
-      return null;
+      final conn = ApiClient.isConnectivityError(e);
+      return ApiResult.failure(
+        networkError: conn,
+        message: conn
+            ? 'No se pudo conectar con el servidor. Verifica tu conexión a internet.'
+            : 'Error al iniciar sesión: $e',
+      );
     }
   }
 
@@ -550,45 +696,68 @@ class ApiService {
         fallback: null,
       );
 
-  Future<Map<String, dynamic>> getAsistenciasTabla(String claseId) async {
-    return _getWithOfflineCache<Map<String, dynamic>>(
-      cacheKey: 'acad_tabla_$claseId',
-      path: '/academico/clases/$claseId/asistencias-tabla',
-      parser: (raw) {
-        if (raw is! Map) {
-          return {
-            'alumnos': [],
-            'fechas': <String>[],
-            'asistencias': <String, Map<String, String>>{},
-          };
-        }
-        final data = Map<String, dynamic>.from(raw);
-        final rawAsistencias =
-            (data['asistencias'] as Map?) ?? const <String, dynamic>{};
-        final Map<String, Map<String, String>> typedAsistencias = {};
-        rawAsistencias.forEach((uid, mapVal) {
-          if (mapVal is Map) {
-            typedAsistencias[uid.toString()] = mapVal.map(
-              (k, v) => MapEntry(k.toString(), v.toString()),
-            );
-          }
-        });
-        return {
-          'alumnos': List<Map<String, dynamic>>.from(
-            (data['alumnos'] as List? ?? const [])
-                .map((e) => Map<String, dynamic>.from(e as Map)),
-          ),
-          'fechas': List<String>.from(data['fechas'] ?? const []),
-          'asistencias': typedAsistencias,
-        };
-      },
-      fallback: {
+  static Map<String, dynamic> _emptyTabla() => {
         'alumnos': [],
         'fechas': <String>[],
         'asistencias': <String, Map<String, String>>{},
-      },
-    );
+      };
+
+  static Map<String, dynamic> _parseTabla(dynamic raw) {
+    if (raw is! Map) return _emptyTabla();
+    final data = Map<String, dynamic>.from(raw);
+    final rawAsistencias =
+        (data['asistencias'] as Map?) ?? const <String, dynamic>{};
+    final Map<String, Map<String, String>> typedAsistencias = {};
+    rawAsistencias.forEach((uid, mapVal) {
+      if (mapVal is Map) {
+        typedAsistencias[uid.toString()] = mapVal.map(
+          (k, v) => MapEntry(k.toString(), v.toString()),
+        );
+      }
+    });
+    return {
+      'alumnos': List<Map<String, dynamic>>.from(
+        (data['alumnos'] as List? ?? const [])
+            .map((e) => Map<String, dynamic>.from(e as Map)),
+      ),
+      'fechas': List<String>.from(data['fechas'] ?? const []),
+      'asistencias': typedAsistencias,
+    };
   }
+
+  Future<Map<String, dynamic>> getAsistenciasTabla(String claseId) async {
+    final r = await getAsistenciasTablaResult(claseId);
+    _legacy(r);
+    return r.data ?? _emptyTabla();
+  }
+
+  /// Tabla de asistencias con resultado tipado (403 si el tutor/profesor no corresponde).
+  Future<ApiResult<Map<String, dynamic>>> getAsistenciasTablaResult(
+    String claseId,
+  ) =>
+      _getResult<Map<String, dynamic>>(
+        cacheKey: 'acad_tabla_$claseId',
+        path: '/academico/clases/$claseId/asistencias-tabla',
+        parser: _parseTabla,
+      );
+
+  Future<ApiResult<List<Map<String, dynamic>>>> getGruposByTutorResult(
+    String tutorId,
+  ) =>
+      _getResult<List<Map<String, dynamic>>>(
+        cacheKey: 'acad_tutor_grupos_$tutorId',
+        path: '/academico/tutores/$tutorId/grupos',
+        parser: _asMapList,
+      );
+
+  Future<ApiResult<List<Map<String, dynamic>>>> getMateriasByGrupoResult(
+    String grupo,
+  ) =>
+      _getResult<List<Map<String, dynamic>>>(
+        cacheKey: 'acad_grupo_materias_$grupo',
+        path: '/academico/grupos/${Uri.encodeComponent(grupo)}/materias',
+        parser: _asMapList,
+      );
 
   Future<List<Map<String, dynamic>>> getAlumnosConAsistenciaByGrupoYMateria(
     String grupo,
@@ -690,9 +859,34 @@ class ApiService {
     String nuevoEstado, {
     bool? primeraPasada,
     bool? segundaPasada,
+    String? reservacionId,
   }) async {
-    lastError = null;
-    lastMutationQueuedOffline = false;
+    final r = await updateAsistenciaResult(
+      materiaId,
+      userId,
+      fecha,
+      nuevoEstado,
+      primeraPasada: primeraPasada,
+      segundaPasada: segundaPasada,
+      reservacionId: reservacionId,
+    );
+    _legacy(r);
+    if (r.isSuccess) return true;
+    if (r.isPending) return false;
+    throw Exception(r.userMessage);
+  }
+
+  /// Versión con [ApiResult]: éxito del servidor, "pendiente de envío" (cola) o error tipado.
+  /// `reservacionId` (opcional) vincula la asistencia a la reservación de salón.
+  Future<ApiResult<void>> updateAsistenciaResult(
+    String materiaId,
+    String userId,
+    String fecha,
+    String nuevoEstado, {
+    bool? primeraPasada,
+    bool? segundaPasada,
+    String? reservacionId,
+  }) {
     final body = <String, dynamic>{
       'materiaId': materiaId,
       'userId': userId,
@@ -700,35 +894,105 @@ class ApiService {
       'nuevoEstado': nuevoEstado,
       if (primeraPasada != null) 'primeraPasada': primeraPasada,
       if (segundaPasada != null) 'segundaPasada': segundaPasada,
+      if (reservacionId != null && reservacionId.isNotEmpty)
+        'reservacionId': reservacionId,
     };
+    return _mutateResult<void>(
+      method: 'PATCH',
+      path: '/academico/asistencias',
+      body: body,
+      invalidate: const ['acad_'],
+      queueDescription: 'Asistencia ($fecha: $nuevoEstado)',
+      dedupeKey: 'asist_${materiaId}_${userId}_$fecha',
+    );
+  }
 
-    try {
-      final response = await _client.patch('/academico/asistencias', body: body);
-      if (response.statusCode == 200 || response.statusCode == 204) {
-        await _cache.invalidatePrefix('acad_');
-        return true;
-      }
-      final msg = ApiClient.extractErrorMessage(
-        response,
-        fallback: 'Error al actualizar asistencia',
+  // ─── TEMAS POR FECHA (DEV-15) ─────────────────────────────────────────────
+
+  Future<ApiResult<List<TemaClase>>> getTemasClase(String claseId) =>
+      _getResult<List<TemaClase>>(
+        cacheKey: 'acad_temas_$claseId',
+        path: '/academico/clases/$claseId/temas',
+        parser: (d) => d is List
+            ? d
+                .whereType<Map>()
+                .map((e) => TemaClase.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : <TemaClase>[],
       );
-      lastError = msg;
-      throw Exception(msg);
-    } catch (e) {
-      if (ApiClient.isConnectivityError(e) ||
-          !ConnectivityService().isOnline.value) {
-        await _queue.enqueue(
-          method: 'PATCH',
-          path: '/academico/asistencias',
-          body: body,
-          description: 'Asistencia ($fecha: $nuevoEstado)',
-          dedupeKey: 'asist_${materiaId}_${userId}_$fecha',
-          invalidatePrefixes: const ['acad_'],
+
+  /// Upsert por clase + fecha. Solo profesor de la clase / Admin (403 en otro caso).
+  Future<ApiResult<TemaClase>> guardarTemaClase({
+    required String claseId,
+    required String fecha, // yyyy-MM-dd
+    required int unidad,
+    required String tema,
+  }) =>
+      _mutateResult<TemaClase>(
+        method: 'PUT',
+        path: '/academico/clases/$claseId/temas',
+        body: {'fecha': fecha, 'unidad': unidad, 'tema': tema.trim()},
+        parser: (d) => TemaClase.fromJson(Map<String, dynamic>.from(d as Map)),
+        invalidate: ['acad_temas_$claseId'],
+      );
+
+  Future<ApiResult<void>> eliminarTemaClase({
+    required String claseId,
+    required String fecha, // yyyy-MM-dd
+  }) =>
+      _mutateResult<void>(
+        method: 'DELETE',
+        path: '/academico/clases/$claseId/temas/$fecha',
+        invalidate: ['acad_temas_$claseId'],
+      );
+
+  // ─── LISTA OFICIAL DE ASISTENCIA (DEV-14) ─────────────────────────────────
+
+  /// Descarga la plantilla oficial EA-F-11 (xlsx) desde el backend.
+  /// Devuelve bytes + nombre de archivo sugerido (Content-Disposition).
+  Future<ApiResult<ListaAsistenciaArchivo>> descargarListaAsistencia({
+    required String claseId,
+    int? unidad,
+    String? desde, // yyyy-MM-dd
+    String? hasta, // yyyy-MM-dd
+  }) async {
+    final qs = <String, String>{
+      'claseId': claseId,
+      if (unidad != null) 'unidad': unidad.toString(),
+      if (desde != null && desde.isNotEmpty) 'desde': desde,
+      if (hasta != null && hasta.isNotEmpty) 'hasta': hasta,
+    };
+    final path = '/reportes/lista-asistencia?${Uri(queryParameters: qs).query}';
+    try {
+      final resp = await _client.getBinary(
+        path,
+        accept:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
+        return ApiResult.success(
+          ListaAsistenciaArchivo(
+            bytes: resp.bodyBytes,
+            fileName: ListaAsistenciaArchivo.nombreDesdeContentDisposition(
+              resp.headers['content-disposition'],
+              fallback:
+                  'lista_asistencia_${unidad == null ? 'todas' : 'U$unidad'}.xlsx',
+            ),
+          ),
         );
-        lastMutationQueuedOffline = true;
-        return false;
       }
-      rethrow;
+      return ApiResult.fromResponse(
+        resp,
+        fallback: 'No se pudo generar la lista de asistencia.',
+      );
+    } catch (e) {
+      final conn = ApiClient.isConnectivityError(e);
+      return ApiResult.failure(
+        networkError: conn,
+        message: conn
+            ? 'Se requiere conexión a internet para descargar la lista oficial.'
+            : 'Error al descargar la lista: $e',
+      );
     }
   }
 
@@ -1040,12 +1304,19 @@ class ApiService {
         fallback: const [],
       );
 
-  Future<List<Map<String, dynamic>>> getJustificantesByTutor(String tutorId) =>
-      _getWithOfflineCache(
+  Future<List<Map<String, dynamic>>> getJustificantesByTutor(String tutorId) async {
+    final r = await getJustificantesByTutorResult(tutorId);
+    _legacy(r);
+    return r.data ?? const [];
+  }
+
+  Future<ApiResult<List<Map<String, dynamic>>>> getJustificantesByTutorResult(
+    String tutorId,
+  ) =>
+      _getResult<List<Map<String, dynamic>>>(
         cacheKey: 'just_tutor_$tutorId',
         path: '/justificantes/tutor/$tutorId',
         parser: _asMapList,
-        fallback: const [],
       );
 
   Future<int> contarJustificantesPendientesTutor(String tutorId) =>
@@ -1056,45 +1327,44 @@ class ApiService {
         fallback: 0,
       );
 
+  /// Revisión del tutor. Compatibilidad: devuelve true también cuando queda en cola
+  /// (consultar `lastMutationQueuedOffline`). Preferir [revisarJustificanteResult].
   Future<bool> revisarJustificante({
     required String justificanteId,
     required String tutorId,
     required String nuevoEstado,
     String? comentario,
   }) async {
-    lastError = null;
-    lastMutationQueuedOffline = false;
-    final body = {
-      'tutorId': tutorId,
-      'nuevoEstado': nuevoEstado,
-      'comentario': comentario ?? '',
-    };
-    final path = '/justificantes/$justificanteId/revisar';
-    try {
-      final response = await _client.patch(path, body: body);
-      if (response.statusCode == 200) {
-        await _cache.invalidatePrefix('just_');
-        return true;
-      }
-      lastError = ApiClient.extractErrorMessage(response);
-      return false;
-    } catch (e) {
-      if (ApiClient.isConnectivityError(e) ||
-          !ConnectivityService().isOnline.value) {
-        await _queue.enqueue(
-          method: 'PATCH',
-          path: path,
-          body: body,
-          description: 'Revisión de justificante ($nuevoEstado)',
-          dedupeKey: 'just_rev_$justificanteId',
-          invalidatePrefixes: const ['just_'],
-        );
-        lastMutationQueuedOffline = true;
-        return true;
-      }
-      return false;
-    }
+    final r = await revisarJustificanteResult(
+      justificanteId: justificanteId,
+      tutorId: tutorId,
+      nuevoEstado: nuevoEstado,
+      comentario: comentario,
+    );
+    _legacy(r);
+    return r.isSuccess || r.isPending;
   }
+
+  /// 403 si el actor no es tutor del grupo; 409 si ya fue revisado.
+  /// Sin red: `ApiResult.queued()` (Pendiente de envío, NO éxito).
+  Future<ApiResult<void>> revisarJustificanteResult({
+    required String justificanteId,
+    required String tutorId,
+    required String nuevoEstado,
+    String? comentario,
+  }) =>
+      _mutateResult<void>(
+        method: 'PATCH',
+        path: '/justificantes/$justificanteId/revisar',
+        body: {
+          'tutorId': tutorId,
+          'nuevoEstado': nuevoEstado,
+          'comentario': comentario ?? '',
+        },
+        invalidate: const ['just_'],
+        queueDescription: 'Revisión de justificante ($nuevoEstado)',
+        dedupeKey: 'just_rev_$justificanteId',
+      );
 
   Future<List<Map<String, dynamic>>> getJustificantesAprobadosByProfesor(
           String profesorId) =>
@@ -1121,84 +1391,74 @@ class ApiService {
     required bool aceptado,
     String? comentario,
   }) async {
-    lastError = null;
-    lastMutationQueuedOffline = false;
-    final body = {
-      'userId': userId,
-      'claseIds': claseIds,
-      'fechas': fechas,
-      'aceptado': aceptado,
-      if (comentario != null && comentario.trim().isNotEmpty)
-        'comentario': comentario.trim(),
-    };
-    final path = '/justificantes/$justificanteId/aplicar-general';
-    try {
-      final response = await _client.post(path, body: body);
-      if (response.statusCode == 200) {
-        await _cache.invalidatePrefix('just_');
-        await _cache.invalidatePrefix('acad_');
-        return true;
-      }
-      lastError = ApiClient.extractErrorMessage(response);
-      return false;
-    } catch (e) {
-      if (ApiClient.isConnectivityError(e) ||
-          !ConnectivityService().isOnline.value) {
-        await _queue.enqueue(
-          method: 'POST',
-          path: path,
-          body: body,
-          description:
-              'Dictamen docente (${aceptado ? "Aplicado" : "No aceptado"})',
-          dedupeKey: 'just_prof_$justificanteId',
-          invalidatePrefixes: const ['just_', 'acad_'],
-        );
-        lastMutationQueuedOffline = true;
-        return true;
-      }
-      return false;
-    }
+    final r = await aplicarJustificanteGeneralResult(
+      justificanteId: justificanteId,
+      userId: userId,
+      claseIds: claseIds,
+      fechas: fechas,
+      aceptado: aceptado,
+      comentario: comentario,
+    );
+    _legacy(r);
+    return r.isSuccess || r.isPending;
   }
+
+  Future<ApiResult<void>> aplicarJustificanteGeneralResult({
+    required String justificanteId,
+    required String userId,
+    required List<String> claseIds,
+    required List<String> fechas,
+    required bool aceptado,
+    String? comentario,
+  }) =>
+      _mutateResult<void>(
+        method: 'POST',
+        path: '/justificantes/$justificanteId/aplicar-general',
+        body: {
+          'userId': userId,
+          'claseIds': claseIds,
+          'fechas': fechas,
+          'aceptado': aceptado,
+          if (comentario != null && comentario.trim().isNotEmpty)
+            'comentario': comentario.trim(),
+        },
+        invalidate: const ['just_', 'acad_'],
+        queueDescription:
+            'Dictamen docente (${aceptado ? "Aplicado" : "No aceptado"})',
+        dedupeKey: 'just_prof_$justificanteId',
+      );
 
   Future<bool> dictaminarDetalleJustificante({
     required String detalleId,
     required String estadoProfesor, // 'aplicado' | 'rechazado'
     String? comentario,
   }) async {
-    lastError = null;
-    lastMutationQueuedOffline = false;
-    final body = {
-      'estadoProfesor': estadoProfesor,
-      if (comentario != null && comentario.trim().isNotEmpty)
-        'comentario': comentario.trim(),
-    };
-    final path = '/justificantes/detalles/$detalleId/dictaminar';
-    try {
-      final response = await _client.patch(path, body: body);
-      if (response.statusCode == 200) {
-        await _cache.invalidatePrefix('just_');
-        await _cache.invalidatePrefix('acad_');
-        return true;
-      }
-      lastError = ApiClient.extractErrorMessage(response);
-      return false;
-    } catch (e) {
-      if (ApiClient.isConnectivityError(e) ||
-          !ConnectivityService().isOnline.value) {
-        await _queue.enqueue(
-          method: 'PATCH',
-          path: path,
-          body: body,
-          description: 'Dictamen detalle ($estadoProfesor)',
-          dedupeKey: 'just_det_$detalleId',
-          invalidatePrefixes: const ['just_', 'acad_'],
-        );
-        lastMutationQueuedOffline = true;
-        return true;
-      }
-      return false;
-    }
+    final r = await dictaminarDetalleJustificanteResult(
+      detalleId: detalleId,
+      estadoProfesor: estadoProfesor,
+      comentario: comentario,
+    );
+    _legacy(r);
+    return r.isSuccess || r.isPending;
   }
+
+  Future<ApiResult<void>> dictaminarDetalleJustificanteResult({
+    required String detalleId,
+    required String estadoProfesor, // 'aplicado' | 'rechazado'
+    String? comentario,
+  }) =>
+      _mutateResult<void>(
+        method: 'PATCH',
+        path: '/justificantes/detalles/$detalleId/dictaminar',
+        body: {
+          'estadoProfesor': estadoProfesor,
+          if (comentario != null && comentario.trim().isNotEmpty)
+            'comentario': comentario.trim(),
+        },
+        invalidate: const ['just_', 'acad_'],
+        queueDescription: 'Dictamen detalle ($estadoProfesor)',
+        dedupeKey: 'just_det_$detalleId',
+      );
 
   Future<List<Map<String, dynamic>>> getFaltasAgrupadasPorFecha(String userId) =>
       _getWithOfflineCache<List<Map<String, dynamic>>>(
@@ -1707,42 +1967,32 @@ class ApiService {
     }
   }
 
-  Future<List<String>> obtenerTokensAlumnos({
-    required String materiaId,
-    String? grupo,
-  }) async {
-    if (!ApiConfig.enablePushNotifications) return [];
-    try {
-      var query = 'materiaId=${Uri.encodeQueryComponent(materiaId)}';
-      if (grupo != null && grupo.isNotEmpty) {
-        query += '&grupo=${Uri.encodeQueryComponent(grupo)}';
-      }
-      final response = await _client.get('/anuncios/tokens?$query');
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return List<String>.from(data['tokens'] ?? const []);
-      }
-      return [];
-    } catch (e) {
-      return [];
-    }
-  }
-
+  /// Envía push a los alumnos del destino indicado. Los tokens FCM los resuelve el
+  /// servidor (tras validar profesor de la clase / tutor del grupo); el cliente ya no
+  /// los recibe. Indica [claseId], o [materiaId] (+ [grupo]), o solo [grupo].
   Future<bool> enviarNotificacionPush({
     required String titulo,
     required String cuerpo,
-    required List<String> tokens,
+    String? claseId,
+    String? materiaId,
+    String? grupo,
     Map<String, dynamic>? data,
   }) async {
     if (!ApiConfig.enablePushNotifications) return false;
     try {
-      if (tokens.isEmpty) return false;
+      final tieneClase = claseId != null && claseId.isNotEmpty;
+      final tieneMateria = materiaId != null && materiaId.isNotEmpty;
+      final tieneGrupo = grupo != null && grupo.isNotEmpty;
+      if (!tieneClase && !tieneMateria && !tieneGrupo) return false;
+
       final response = await _client.post(
         '/anuncios/enviar-push',
         body: {
           'titulo': titulo,
           'cuerpo': cuerpo,
-          'tokens': tokens,
+          if (tieneClase) 'claseId': claseId,
+          if (tieneMateria) 'materiaId': materiaId,
+          if (tieneGrupo) 'grupo': grupo,
           'data': data?.map((k, v) => MapEntry(k, v?.toString() ?? '')) ?? {},
         },
       );
@@ -2226,13 +2476,21 @@ class ApiService {
 
   // ─── PSICOLOGÍA (AGENDA + EXPEDIENTE CONFIDENCIAL NO CACHEADO) ────────────
 
-  Future<List<Map<String, dynamic>>> getDisponibilidadPsicologos() =>
-      _getWithOfflineCache(
-        cacheKey: 'psi_disponibilidad',
-        path: '/psicologia/disponibilidad',
-        parser: _asMapList,
-        fallback: const [],
-      );
+  Future<List<Map<String, dynamic>>> getDisponibilidadPsicologos() async {
+    final r = await getDisponibilidadPsicologosResult();
+    _legacy(r);
+    return r.data ?? const [];
+  }
+
+  /// `[{psicologo_id,nombre,correo,imagen_url,disponibilidad:[{id,dia_semana,hora_inicio,hora_fin}]}]`
+  /// (usar `aplanarDisponibilidad` de psicologia_slots.dart).
+  Future<ApiResult<List<Map<String, dynamic>>>>
+      getDisponibilidadPsicologosResult() =>
+          _getResult<List<Map<String, dynamic>>>(
+            cacheKey: 'psi_disponibilidad',
+            path: '/psicologia/disponibilidad',
+            parser: _asMapList,
+          );
 
   Future<Map<String, dynamic>?> crearDisponibilidadPsicologo({
     String? psicologoId,
@@ -2241,10 +2499,28 @@ class ApiService {
     required String horaFin,
     bool activo = true,
   }) async {
-    lastError = null;
-    try {
-      final resp = await _client.post(
-        '/psicologia/disponibilidad',
+    final r = await crearDisponibilidadPsicologoResult(
+      psicologoId: psicologoId,
+      diaSemana: diaSemana,
+      horaInicio: horaInicio,
+      horaFin: horaFin,
+      activo: activo,
+    );
+    _legacy(r);
+    return r.data;
+  }
+
+  /// 409 = traslape con otro bloque; 422 = datos inválidos.
+  Future<ApiResult<Map<String, dynamic>>> crearDisponibilidadPsicologoResult({
+    String? psicologoId,
+    required int diaSemana,
+    required String horaInicio,
+    required String horaFin,
+    bool activo = true,
+  }) =>
+      _mutateResult<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/psicologia/disponibilidad',
         body: {
           if (psicologoId != null && psicologoId.isNotEmpty)
             'psicologoId': psicologoId,
@@ -2253,33 +2529,23 @@ class ApiService {
           'horaFin': horaFin,
           'activo': activo,
         },
+        parser: (d) => Map<String, dynamic>.from(d as Map),
+        invalidate: const ['psi_disponibilidad'],
       );
-      if (resp.statusCode == 201 || resp.statusCode == 200) {
-        await _cache.invalidatePrefix('psi_disponibilidad');
-        return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
-      }
-      lastError = ApiClient.extractErrorMessage(resp);
-      return null;
-    } catch (e) {
-      lastError = 'No se pudo agregar horario: $e';
-      return null;
-    }
-  }
 
   Future<bool> eliminarDisponibilidadPsicologo(String id) async {
-    lastError = null;
-    try {
-      final resp = await _client.delete('/psicologia/disponibilidad/$id');
-      if (resp.statusCode == 200) {
-        await _cache.invalidatePrefix('psi_disponibilidad');
-        return true;
-      }
-      lastError = ApiClient.extractErrorMessage(resp);
-      return false;
-    } catch (e) {
-      return false;
-    }
+    final r = await eliminarDisponibilidadPsicologoResult(id);
+    _legacy(r);
+    return r.isSuccess;
   }
+
+  /// [id] = id del BLOQUE de disponibilidad (`disponibilidad[].id`), no el del psicólogo.
+  Future<ApiResult<void>> eliminarDisponibilidadPsicologoResult(String id) =>
+      _mutateResult<void>(
+        method: 'DELETE',
+        path: '/psicologia/disponibilidad/$id',
+        invalidate: const ['psi_disponibilidad'],
+      );
 
   Future<Map<String, dynamic>?> agendarCitaPsicologica({
     String? alumnoId,
@@ -2291,10 +2557,35 @@ class ApiService {
     String? citaOrigenId,
     bool fueraHorarioAutorizado = false,
   }) async {
-    lastError = null;
-    try {
-      final resp = await _client.post(
-        '/psicologia/citas',
+    final r = await agendarCitaPsicologicaResult(
+      alumnoId: alumnoId,
+      psicologoId: psicologoId,
+      fecha: fecha,
+      horaInicio: horaInicio,
+      horaFin: horaFin,
+      motivo: motivo,
+      citaOrigenId: citaOrigenId,
+      fueraHorarioAutorizado: fueraHorarioAutorizado,
+    );
+    _legacy(r);
+    return r.data;
+  }
+
+  /// 409 = traslape de horario; 422 = cita pasada / datos inválidos. Nunca se encola
+  /// (una cita requiere confirmación inmediata del servidor).
+  Future<ApiResult<Map<String, dynamic>>> agendarCitaPsicologicaResult({
+    String? alumnoId,
+    required String psicologoId,
+    required String fecha, // yyyy-MM-dd
+    required String horaInicio, // HH:mm
+    required String horaFin, // HH:mm
+    String? motivo,
+    String? citaOrigenId,
+    bool fueraHorarioAutorizado = false,
+  }) =>
+      _mutateResult<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/psicologia/citas',
         body: {
           if (alumnoId != null && alumnoId.isNotEmpty) 'alumnoId': alumnoId,
           'psicologoId': psicologoId,
@@ -2307,35 +2598,40 @@ class ApiService {
             'citaOrigenId': citaOrigenId,
           'fueraHorarioAutorizado': fueraHorarioAutorizado,
         },
+        parser: (d) => Map<String, dynamic>.from(d as Map),
+        invalidate: const ['psi_citas'],
       );
-      if (resp.statusCode == 201 || resp.statusCode == 200) {
-        await _cache.invalidatePrefix('psi_citas');
-        return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
-      }
-      lastError = ApiClient.extractErrorMessage(resp);
-      return null;
-    } catch (e) {
-      lastError = ApiClient.isConnectivityError(e)
-          ? 'Se requiere conexión a internet para agendar una cita.'
-          : 'Error al agendar cita: $e';
-      return null;
-    }
+
+  Future<List<Map<String, dynamic>>> getCitasAlumno(String alumnoId) async {
+    final r = await getCitasAlumnoResult(alumnoId);
+    _legacy(r);
+    return r.data ?? const [];
   }
 
-  Future<List<Map<String, dynamic>>> getCitasAlumno(String alumnoId) =>
-      _getWithOfflineCache(
+  /// Las citas NO se cachean (clave `psi_citas*` es sensible): sin red => error de red.
+  Future<ApiResult<List<Map<String, dynamic>>>> getCitasAlumnoResult(
+    String alumnoId,
+  ) =>
+      _getResult<List<Map<String, dynamic>>>(
         cacheKey: 'psi_citas_alumno_$alumnoId',
         path: '/psicologia/citas/alumno/$alumnoId',
         parser: _asMapList,
-        fallback: const [],
       );
 
-  Future<List<Map<String, dynamic>>> getAgendaPsicologo(String psicologoId) =>
-      _getWithOfflineCache(
+  Future<List<Map<String, dynamic>>> getAgendaPsicologo(
+      String psicologoId) async {
+    final r = await getAgendaPsicologoResult(psicologoId);
+    _legacy(r);
+    return r.data ?? const [];
+  }
+
+  Future<ApiResult<List<Map<String, dynamic>>>> getAgendaPsicologoResult(
+    String psicologoId,
+  ) =>
+      _getResult<List<Map<String, dynamic>>>(
         cacheKey: 'psi_citas_agenda_$psicologoId',
         path: '/psicologia/citas/psicologo/$psicologoId',
         parser: _asMapList,
-        fallback: const [],
       );
 
   Future<bool> actualizarEstadoCita({
@@ -2343,45 +2639,63 @@ class ApiService {
     required String estado, // agendada | completada | cancelada | no_asistio
     String? motivoCancelacion,
   }) async {
-    lastError = null;
-    try {
-      final resp = await _client.patch(
-        '/psicologia/citas/$citaId/estado',
+    final r = await actualizarEstadoCitaResult(
+      citaId: citaId,
+      estado: estado,
+      motivoCancelacion: motivoCancelacion,
+    );
+    _legacy(r);
+    return r.isSuccess;
+  }
+
+  /// 409 = transición de estado inválida; 422 = cancelación del psicólogo sin motivo.
+  Future<ApiResult<void>> actualizarEstadoCitaResult({
+    required String citaId,
+    required String estado, // agendada | completada | cancelada | no_asistio
+    String? motivoCancelacion,
+  }) =>
+      _mutateResult<void>(
+        method: 'PATCH',
+        path: '/psicologia/citas/$citaId/estado',
         body: {
           'estado': estado,
           if (motivoCancelacion != null && motivoCancelacion.trim().isNotEmpty)
             'motivoCancelacion': motivoCancelacion.trim(),
         },
+        invalidate: const ['psi_citas'],
       );
-      if (resp.statusCode == 200) {
-        await _cache.invalidatePrefix('psi_citas');
-        return true;
-      }
-      lastError = ApiClient.extractErrorMessage(resp);
-      return false;
-    } catch (e) {
-      lastError = 'Error al actualizar estado de cita: $e';
-      return false;
-    }
-  }
 
   /// Notas clínicas confidenciales: NUNCA se guardan en caché offline.
   Future<Map<String, dynamic>?> getNotaClinica(String citaId) async {
-    lastError = null;
+    final r = await getNotaClinicaResult(citaId);
+    if (r.isNotFound) {
+      lastError = null;
+      return null;
+    }
+    _legacy(r);
+    return r.data;
+  }
+
+  /// 404 = aún no hay nota (no es error de usuario); 403 = no eres el psicólogo de la cita.
+  Future<ApiResult<Map<String, dynamic>>> getNotaClinicaResult(
+    String citaId,
+  ) async {
     try {
       final resp = await _client.get('/psicologia/citas/$citaId/notas');
       if (resp.statusCode == 200) {
-        return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
+        return ApiResult.success(
+          Map<String, dynamic>.from(jsonDecode(resp.body) as Map),
+        );
       }
-      if (resp.statusCode != 404) {
-        lastError = ApiClient.extractErrorMessage(resp);
-      }
-      return null;
+      return ApiResult.fromResponse(resp);
     } catch (e) {
-      lastError = ApiClient.isConnectivityError(e)
-          ? 'Se requiere conexión segura para consultar el expediente clínico.'
-          : 'Error consultando nota clínica: $e';
-      return null;
+      final conn = ApiClient.isConnectivityError(e);
+      return ApiResult.failure(
+        networkError: conn,
+        message: conn
+            ? 'Se requiere conexión segura para consultar el expediente clínico.'
+            : 'Error consultando nota clínica: $e',
+      );
     }
   }
 
@@ -2391,10 +2705,25 @@ class ApiService {
     String? acuerdosSeguimiento,
     String nivelRiesgo = 'bajo',
   }) async {
-    lastError = null;
-    try {
-      final resp = await _client.put(
-        '/psicologia/citas/$citaId/notas',
+    final r = await upsertNotaClinicaResult(
+      citaId: citaId,
+      notasClinicas: notasClinicas,
+      acuerdosSeguimiento: acuerdosSeguimiento,
+      nivelRiesgo: nivelRiesgo,
+    );
+    _legacy(r);
+    return r.data;
+  }
+
+  Future<ApiResult<Map<String, dynamic>>> upsertNotaClinicaResult({
+    required String citaId,
+    required String notasClinicas,
+    String? acuerdosSeguimiento,
+    String nivelRiesgo = 'bajo',
+  }) =>
+      _mutateResult<Map<String, dynamic>>(
+        method: 'PUT',
+        path: '/psicologia/citas/$citaId/notas',
         body: {
           'notasClinicas': notasClinicas,
           if (acuerdosSeguimiento != null &&
@@ -2402,18 +2731,9 @@ class ApiService {
             'acuerdosSeguimiento': acuerdosSeguimiento.trim(),
           'nivelRiesgo': nivelRiesgo,
         },
+        parser: (d) => Map<String, dynamic>.from(d as Map),
+        invalidate: const ['psi_citas_agenda'],
       );
-      if (resp.statusCode == 200) {
-        await _cache.invalidatePrefix('psi_citas_agenda');
-        return Map<String, dynamic>.from(jsonDecode(resp.body) as Map);
-      }
-      lastError = ApiClient.extractErrorMessage(resp);
-      return null;
-    } catch (e) {
-      lastError = 'No se pudo guardar la nota clínica: $e';
-      return null;
-    }
-  }
 
   // ─── REPORTES Y AUDITORÍA ─────────────────────────────────────────────────
 
