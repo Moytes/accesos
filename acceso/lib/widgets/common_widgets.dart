@@ -527,6 +527,10 @@ class StateMessageView extends StatelessWidget {
   final VoidCallback? onRetry;
   final String retryLabel;
 
+  /// Color del título (por defecto: rojo en error, gris si no). Permite usar
+  /// un color con contraste >= 4.5:1 sin cambiar el comportamiento previo.
+  final Color? titleColor;
+
   const StateMessageView({
     super.key,
     required this.icon,
@@ -535,6 +539,7 @@ class StateMessageView extends StatelessWidget {
     this.isError = false,
     this.onRetry,
     this.retryLabel = 'Reintentar',
+    this.titleColor,
   });
 
   @override
@@ -552,7 +557,7 @@ class StateMessageView extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: color,
+                color: titleColor ?? color,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),

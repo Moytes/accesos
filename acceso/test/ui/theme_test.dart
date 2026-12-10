@@ -67,7 +67,8 @@ void main() {
     expect(card.borderRadius, BorderRadius.circular(16));
     final btn = theme.filledButtonTheme.style!;
     expect(btn.minimumSize!.resolve({})!.height, 48);
-    expect(theme.outlinedButtonTheme.style!.minimumSize!.resolve({})!.height, 48);
+    expect(
+        theme.outlinedButtonTheme.style!.minimumSize!.resolve({})!.height, 48);
     expect(theme.textButtonTheme.style!.minimumSize!.resolve({})!.height, 48);
     final input = theme.inputDecorationTheme.border as OutlineInputBorder;
     expect(input.borderRadius, BorderRadius.circular(12));
@@ -91,8 +92,7 @@ void main() {
       }),
     ));
     expect(sem.presenteText, const Color(0xFF1B7A3E));
-    expect(sem.presenteFill,
-        AppColors.success.withValues(alpha: 0.14));
+    expect(sem.presenteFill, AppColors.success.withValues(alpha: 0.14));
     expect(sem.retardoAccent, const Color(0xFFFF9800));
     expect(sem.faltaAccent, const Color(0xFFE53935));
     expect(sem.onStatusText, const Color(0xFF003366));
@@ -109,27 +109,57 @@ void main() {
     final pares = <String, (Color, Color, Color)>{
       // nombre: (texto, fondo, base bajo el fondo si tiene alfa)
       'onPrimary sobre primary': (cs.onPrimary, cs.primary, Colors.white),
-      'texto AppBar sobre #003366':
-          (Colors.white, AppColors.primaryDark, Colors.white),
+      'texto AppBar sobre #003366': (
+        Colors.white,
+        AppColors.primaryDark,
+        Colors.white
+      ),
       'onSurface sobre surface': (cs.onSurface, cs.surface, Colors.white),
-      'primary sobre surfaceContainer':
-          (cs.primary, cs.surfaceContainer, Colors.white),
-      'presente (texto) sobre blanco':
-          (sem.presenteText, Colors.white, Colors.white),
-      'presente (texto) sobre relleno 14 %':
-          (sem.presenteText, sem.presenteFill, Colors.white),
-      'retardo (texto #003366) sobre blanco':
-          (sem.onStatusText, Colors.white, Colors.white),
-      'falta (texto #003366) sobre blanco':
-          (sem.onStatusText, Colors.white, Colors.white),
-      'aprobado (texto) sobre blanco':
-          (sem.aprobado, Colors.white, Colors.white),
-      'insignia dorada sobre #003366':
-          (sem.badge, AppColors.primaryDark, Colors.white),
-      'insignia ámbar sobre #003366':
-          (sem.badgeAlt, AppColors.primaryDark, Colors.white),
-      'texto #003366 sobre surfaceContainerLow':
-          (AppColors.primaryDark, cs.surfaceContainerLow, Colors.white),
+      'primary sobre surfaceContainer': (
+        cs.primary,
+        cs.surfaceContainer,
+        Colors.white
+      ),
+      'presente (texto) sobre blanco': (
+        sem.presenteText,
+        Colors.white,
+        Colors.white
+      ),
+      'presente (texto) sobre relleno 14 %': (
+        sem.presenteText,
+        sem.presenteFill,
+        Colors.white
+      ),
+      'retardo (texto #003366) sobre blanco': (
+        sem.onStatusText,
+        Colors.white,
+        Colors.white
+      ),
+      'falta (texto #003366) sobre blanco': (
+        sem.onStatusText,
+        Colors.white,
+        Colors.white
+      ),
+      'aprobado (texto) sobre blanco': (
+        sem.aprobado,
+        Colors.white,
+        Colors.white
+      ),
+      'insignia dorada sobre #003366': (
+        sem.badge,
+        AppColors.primaryDark,
+        Colors.white
+      ),
+      'insignia ámbar sobre #003366': (
+        sem.badgeAlt,
+        AppColors.primaryDark,
+        Colors.white
+      ),
+      'texto #003366 sobre surfaceContainerLow': (
+        AppColors.primaryDark,
+        cs.surfaceContainerLow,
+        Colors.white
+      ),
     };
     pares.forEach((nombre, p) {
       test(nombre, () {
@@ -138,7 +168,8 @@ void main() {
       });
     });
 
-    test('los acentos naranja/rojo NO sirven como texto (solo ícono/borde)', () {
+    test('los acentos naranja/rojo NO sirven como texto (solo ícono/borde)',
+        () {
       // Documenta por qué el texto de retardo/falta usa #003366.
       expect(contrast(sem.retardoAccent, Colors.white), lessThan(4.5));
     });

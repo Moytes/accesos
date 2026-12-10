@@ -7,7 +7,15 @@ import 'session_service.dart';
 class SessionWrapper extends StatefulWidget {
   final Widget child;
 
-  const SessionWrapper({super.key, required this.child});
+  /// Distancia del banner offline al borde inferior (por defecto 12).
+  /// RoleShell lo eleva para quedar sobre la NavigationBar.
+  final double bannerBottomOffset;
+
+  const SessionWrapper({
+    super.key,
+    required this.child,
+    this.bannerBottomOffset = 12,
+  });
 
   @override
   State<SessionWrapper> createState() => _SessionWrapperState();
@@ -91,11 +99,11 @@ class _SessionWrapperState extends State<SessionWrapper>
       child: Stack(
         children: [
           widget.child,
-          const Positioned(
+          Positioned(
             left: 16,
             right: 16,
-            bottom: 12,
-            child: SafeArea(
+            bottom: widget.bannerBottomOffset,
+            child: const SafeArea(
               top: false,
               child: Center(
                 child: OfflineStatusBanner(),
