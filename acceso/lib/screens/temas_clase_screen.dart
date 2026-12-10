@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import 'package:intl/intl.dart';
 import '../models/tema_clase.dart';
 import '../service/api_service.dart';
@@ -97,8 +98,9 @@ Future<bool> mostrarDialogoTema(
               if (error != null)
                 Text(
                   error!,
-                  style:
-                      const TextStyle(color: AppColors.dangerRed, fontSize: 13),
+                  style: const TextStyle(
+                      color: AppColors.dangerRed,
+                      fontSize: AppFontSize.bodyMedium),
                 ),
             ],
           ),
@@ -257,7 +259,6 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
   @override
   Widget build(BuildContext context) {
     final scaffold = Scaffold(
-      backgroundColor: AppColors.surfaceLight,
       appBar: widget.embedded
           ? null
           : AppBar(
@@ -267,10 +268,11 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Temas por fecha',
-                      style: TextStyle(fontSize: 16.5)),
+                      style: TextStyle(fontSize: AppFontSize.bodyLarge)),
                   Text(
                     widget.titulo,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    style: const TextStyle(
+                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
                   ),
                 ],
               ),
@@ -332,7 +334,8 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
                 backgroundColor: AppColors.primaryDark,
                 child: Text(
                   'U${t.unidad}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: AppFontSize.bodySmall),
                 ),
               ),
               title: Text(

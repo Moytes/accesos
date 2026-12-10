@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
@@ -97,7 +98,6 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
     final noLeidosCount = _anuncios.where((a) => a['leido'] != true).length;
 
     final scaffold = Scaffold(
-      backgroundColor: AppColors.surfaceLight,
       appBar: widget.embedded
           ? null
           : AppBar(
@@ -106,15 +106,18 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                 children: [
                   const Text(
                     'Avisos y notificaciones',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                        fontSize: AppFontSize.bodyLarge,
+                        fontWeight: FontWeight.w700),
                   ),
                   if (!_isLoading && _anuncios.isNotEmpty)
                     Text(
                       noLeidosCount > 0
                           ? '$noLeidosCount sin leer · ${_anuncios.length} en total'
                           : '${_anuncios.length} avisos recibidos',
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.white70),
+                      style: const TextStyle(
+                          fontSize: AppFontSize.bodySmall,
+                          color: Colors.white70),
                     ),
                 ],
               ),
@@ -139,7 +142,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
               child: const Text(
                 'Avisos cargados desde caché offline.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppFontSize.bodySmall,
                   color: AppColors.primaryDark,
                   fontWeight: FontWeight.w500,
                 ),
@@ -206,6 +209,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
               ),
               suffixIcon: _search.isNotEmpty
                   ? IconButton(
+                      tooltip: 'Limpiar búsqueda',
                       icon: const Icon(Icons.clear, size: 18),
                       onPressed: () {
                         _searchCtrl.clear();
@@ -228,7 +232,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                     label: Text(
                       'No leídos ($noLeidosCount)',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppFontSize.bodySmall,
                         fontWeight: FontWeight.w600,
                         color: _soloNoLeidos ? Colors.white : AppColors.warning,
                       ),
@@ -268,7 +272,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
         label: Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: AppFontSize.bodySmall,
             fontWeight: FontWeight.w600,
             color: selected ? Colors.white : AppColors.primaryDark,
           ),
@@ -346,7 +350,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: AppFontSize.bodySmall,
                             color: meta.color,
                             fontWeight: FontWeight.w700,
                           ),
@@ -359,7 +363,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppFontSize.labelSmall,
                             color: Colors.grey[600],
                           ),
                         ),
@@ -385,7 +389,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                           child: Text(
                             'Editado',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: AppFontSize.labelSmall,
                               fontWeight: FontWeight.w600,
                               color: Colors.grey[700],
                             ),
@@ -405,7 +409,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                             'Nuevo',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 10,
+                              fontSize: AppFontSize.labelSmall,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -426,7 +430,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 15.5,
+                  fontSize: AppFontSize.bodyLarge,
                   fontWeight: leido ? FontWeight.w600 : FontWeight.bold,
                   color: AppColors.primaryDark,
                 ),
@@ -435,7 +439,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
               Text(
                 (anuncio['mensaje'] ?? '').toString(),
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: AppFontSize.bodyMedium,
                   color: Colors.grey[700],
                   height: 1.4,
                 ),
@@ -452,14 +456,18 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                       prof,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                      style: TextStyle(
+                          fontSize: AppFontSize.labelSmall,
+                          color: Colors.grey[600]),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     AnuncioHelper.formatFechaRelativa(
                         anuncio['fecha_creacion']),
-                    style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
+                    style: TextStyle(
+                        fontSize: AppFontSize.labelSmall,
+                        color: Colors.grey[500]),
                   ),
                 ],
               ),
@@ -489,7 +497,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
               : 'Sin avisos por el momento',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 17,
+            fontSize: AppFontSize.bodyLarge,
             color: Colors.grey[700],
             fontWeight: FontWeight.w600,
           ),
@@ -500,7 +508,8 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
               ? 'Prueba limpiando los filtros o la búsqueda.'
               : 'Aquí aparecerán los avisos, tareas y exámenes de tus profesores.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+          style: TextStyle(
+              fontSize: AppFontSize.bodyMedium, color: Colors.grey[500]),
         ),
       ],
     );

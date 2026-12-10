@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/app_permissions_service.dart';
 import '../service/connectivity_service.dart';
@@ -205,7 +206,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
         body: RefreshIndicator(
           onRefresh: _cargarPerfil,
           child: CustomScrollView(
@@ -221,9 +221,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: SafeHeaderBanner(
                           imageUrl: imagenUrl,
                           height: 235,
-                          gradientColors: const [
-                            Color(0xD9003366),
-                            Color(0x99004C8C),
+                          gradientColors: [
+                            AppColors.primaryDark.withValues(alpha: 0.85),
+                            AppColors.primary.withValues(alpha: 0.6),
                           ],
                         )),
                     Padding(
@@ -237,6 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Row(
                               children: [
                                 IconButton(
+                                  tooltip: 'Volver',
                                   icon: const Icon(
                                     Icons.arrow_back_ios_new,
                                     color: Colors.white,
@@ -251,7 +252,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 20,
+                                      fontSize: AppFontSize.titleLarge,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -263,7 +264,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.18),
+                                    color: Colors.white.withValues(alpha: 0.18),
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: const Text(
@@ -271,7 +272,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.bodySmall,
                                       letterSpacing: 1.0,
                                     ),
                                   ),
@@ -298,7 +299,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.18),
+                                    color: Colors.black.withValues(alpha: 0.18),
                                     blurRadius: 10,
                                   ),
                                 ],
@@ -317,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           : 'U',
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 38,
+                                        fontSize: AppFontSize.displaySmall,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -379,7 +380,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           nombre,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 22,
+                            fontSize: AppFontSize.titleLarge,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primaryDark,
                           ),
@@ -397,17 +398,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   label: Text(
                                     formatRoleLabel(r),
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.bodySmall,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.primaryDark,
                                     ),
                                   ),
                                   backgroundColor: r.toLowerCase() ==
                                           rolPrincipal.toLowerCase()
-                                      ? AppColors.badgeGold.withOpacity(0.35)
+                                      ? AppColors.badgeGold
+                                          .withValues(alpha: 0.35)
                                       : AppColors.surfaceSoftBlue,
                                   side: BorderSide(
-                                    color: AppColors.primary.withOpacity(0.2),
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.2),
                                   ),
                                   visualDensity: VisualDensity.compact,
                                 ),
@@ -424,7 +427,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
+                              color: Colors.black.withValues(alpha: 0.05),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -436,7 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const Text(
                               'Información de Cuenta',
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: AppFontSize.bodyLarge,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.primaryDark,
                               ),
@@ -480,7 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
+                              color: Colors.black.withValues(alpha: 0.05),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -500,7 +503,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 const Text(
                                   'Sesiones Activas',
                                   style: TextStyle(
-                                    fontSize: 15,
+                                    fontSize: AppFontSize.bodyLarge,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.primaryDark,
                                   ),
@@ -520,7 +523,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Text(
                                 'Modo sin conexión: las sesiones activas se consultan al reconectarte.',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.bodyMedium,
                                   color: Colors.grey[600],
                                 ),
                               )
@@ -528,7 +531,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Text(
                                 'Solo esta sesión activa registrada.',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.bodyMedium,
                                   color: Colors.grey[600],
                                 ),
                               )
@@ -565,13 +568,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                               device,
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w600,
-                                                fontSize: 13.5,
+                                                fontSize:
+                                                    AppFontSize.bodyMedium,
                                               ),
                                             ),
                                             Text(
                                               'Inicio: ${_formatDate(s['created_at'] ?? s['createdAt'])}',
                                               style: TextStyle(
-                                                fontSize: 11.5,
+                                                fontSize:
+                                                    AppFontSize.labelSmall,
                                                 color: Colors.grey[600],
                                               ),
                                             ),
@@ -586,14 +591,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.success
-                                                .withOpacity(0.14),
+                                                .withValues(alpha: 0.14),
                                             borderRadius:
                                                 BorderRadius.circular(10),
                                           ),
                                           child: const Text(
                                             'Actual',
                                             style: TextStyle(
-                                              fontSize: 11,
+                                              fontSize: AppFontSize.labelSmall,
                                               color: AppColors.successDark,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -676,7 +681,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label,
               style: TextStyle(
                 color: Colors.grey[600],
-                fontSize: 13.5,
+                fontSize: AppFontSize.bodyMedium,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -686,7 +691,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               value,
               style: const TextStyle(
                 color: AppColors.primaryDark,
-                fontSize: 14,
+                fontSize: AppFontSize.bodyMedium,
                 fontWeight: FontWeight.w600,
               ),
             ),

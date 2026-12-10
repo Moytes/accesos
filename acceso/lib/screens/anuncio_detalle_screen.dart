@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
@@ -53,7 +54,6 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
         appBar: AppBar(
           title: const Text('Detalle del aviso'),
           backgroundColor: AppColors.primaryDark,
@@ -108,7 +108,8 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                 color: meta.color.withValues(alpha: 0.12),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(meta.icon, color: meta.color, size: 24),
+                              child:
+                                  Icon(meta.icon, color: meta.color, size: 24),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -120,7 +121,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 13.5,
+                                      fontSize: AppFontSize.bodyMedium,
                                       color: meta.color,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -131,7 +132,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                         ? 'Grupo $grupo'
                                         : 'Todos los grupos',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.bodySmall,
                                       color: Colors.grey[600],
                                     ),
                                   ),
@@ -151,7 +152,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                 child: Text(
                                   'Leído',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: AppFontSize.labelSmall,
                                     color: Colors.grey[700],
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -179,7 +180,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                 child: Text(
                                   'Editado',
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: AppFontSize.labelSmall,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.grey[700],
                                   ),
@@ -191,7 +192,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                         Text(
                           (widget.anuncio['titulo'] ?? '').toString(),
                           style: const TextStyle(
-                            fontSize: 20,
+                            fontSize: AppFontSize.titleLarge,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primaryDark,
                           ),
@@ -202,7 +203,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                         Text(
                           (widget.anuncio['mensaje'] ?? '').toString(),
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: AppFontSize.bodyLarge,
                             color: Colors.grey[800],
                             height: 1.6,
                           ),
@@ -220,7 +221,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                 Text(
                                   'Publicado por:',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: AppFontSize.labelSmall,
                                     color: Colors.grey[500],
                                   ),
                                 ),
@@ -241,7 +242,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 13,
+                                          fontSize: AppFontSize.bodyMedium,
                                           color: Colors.grey[800],
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -257,7 +258,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                 Text(
                                   editado ? 'Última actualización:' : 'Fecha:',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: AppFontSize.labelSmall,
                                     color: Colors.grey[500],
                                   ),
                                 ),
@@ -270,7 +271,7 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
                                         : widget.anuncio['fecha_creacion'],
                                   ),
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.bodyMedium,
                                     color: Colors.grey[800],
                                     fontWeight: FontWeight.w500,
                                   ),

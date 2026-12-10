@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -193,14 +194,18 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     _avisoTemas!,
-                    style: TextStyle(fontSize: 11.5, color: Colors.grey[700]),
+                    style: TextStyle(
+                        fontSize: AppFontSize.labelSmall,
+                        color: Colors.grey[700]),
                   ),
                 ),
             ],
             const SizedBox(height: 14),
             const Text(
               'Rango de fechas (opcional)',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppFontSize.bodyMedium),
             ),
             const SizedBox(height: 6),
             Row(
@@ -249,7 +254,7 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
                   _error!,
                   style: const TextStyle(
                     color: AppColors.dangerRed,
-                    fontSize: 13,
+                    fontSize: AppFontSize.bodyMedium,
                   ),
                 ),
               ),

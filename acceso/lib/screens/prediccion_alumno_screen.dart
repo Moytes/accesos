@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../theme/app_colors.dart';
 import 'dart:math';
 import '../service/api_service.dart';
@@ -308,7 +309,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A1628),
+      backgroundColor: AppColors.secHeaderStart,
       appBar: AppBar(
         title: const Text(
           'Predicción de Asistencia',
@@ -335,7 +336,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           SizedBox(height: 16),
           Text(
             'Cargando datos...',
-            style: TextStyle(color: Colors.white70, fontSize: 16),
+            style: TextStyle(
+                color: Colors.white70, fontSize: AppFontSize.bodyLarge),
           ),
         ],
       ),
@@ -349,12 +351,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 80, color: Colors.red),
+            const Icon(Icons.error_outline,
+                size: 80, color: AppColors.dangerRed),
             const SizedBox(height: 16),
             Text(
               _errorMessage!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red, fontSize: 16),
+              style: const TextStyle(
+                  color: AppColors.dangerRed, fontSize: AppFontSize.bodyLarge),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
@@ -414,7 +418,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1E3A5F), Color(0xFF2E5A8F)],
+          colors: [AppColors.secHeaderEnd, AppColors.primaryMid],
         ),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
@@ -441,7 +445,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                     : '?',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 28,
+                  fontSize: AppFontSize.headlineSmall,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -456,7 +460,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   widget.nombreAlumno,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: AppFontSize.titleLarge,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -465,7 +469,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   'Matrícula: ${widget.matricula}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 14,
+                    fontSize: AppFontSize.bodyMedium,
                   ),
                 ),
               ],
@@ -495,7 +499,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       return Container(
         padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A2A44),
+          color: AppColors.secHeaderEnd,
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Center(
@@ -505,7 +509,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               SizedBox(height: 16),
               Text(
                 'Calculando predicción...',
-                style: TextStyle(color: Colors.white70, fontSize: 16),
+                style: TextStyle(
+                    color: Colors.white70, fontSize: AppFontSize.bodyLarge),
               ),
             ],
           ),
@@ -517,13 +522,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       return Container(
         padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A2A44),
+          color: AppColors.secHeaderEnd,
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Center(
           child: Text(
             'Cargando...',
-            style: TextStyle(color: Colors.white70, fontSize: 16),
+            style: TextStyle(
+                color: Colors.white70, fontSize: AppFontSize.bodyLarge),
           ),
         ),
       );
@@ -556,7 +562,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   'Predicción para mañana',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: AppFontSize.titleLarge,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -585,7 +591,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                     '${(_prediccion * 100).toStringAsFixed(0)}%',
                     style: TextStyle(
                       color: colorPrediccion,
-                      fontSize: 48,
+                      fontSize: AppFontSize.displaySmall,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -593,7 +599,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                     'probabilidad',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.7),
-                      fontSize: 14,
+                      fontSize: AppFontSize.bodyMedium,
                     ),
                   ),
                 ],
@@ -609,7 +615,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colorPrediccion,
-              fontSize: 22,
+              fontSize: AppFontSize.titleLarge,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -626,12 +632,13 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             child: Row(
               children: [
                 const Icon(Icons.lightbulb_outline,
-                    color: Colors.amber, size: 24),
+                    color: AppColors.badgeGold, size: 24),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     _getRecomendacion(),
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: AppFontSize.bodyMedium),
                   ),
                 ),
               ],
@@ -653,7 +660,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2A44),
+        color: AppColors.secHeaderEnd,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -667,7 +674,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                 'Estadísticas',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 18,
+                  fontSize: AppFontSize.bodyLarge,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -678,13 +685,13 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             children: [
               Expanded(
                   child: _buildStatItem('Presentes', totalPresentes.toString(),
-                      Colors.green, Icons.check_circle)),
+                      AppColors.success, Icons.check_circle)),
               Expanded(
                   child: _buildStatItem('Faltas', totalFaltas.toString(),
-                      Colors.red, Icons.cancel)),
+                      AppColors.dangerRed, Icons.cancel)),
               Expanded(
                   child: _buildStatItem('Total', totalClases.toString(),
-                      Colors.blue, Icons.calendar_today)),
+                      AppColors.skyBlue, Icons.calendar_today)),
             ],
           ),
           const SizedBox(height: 16),
@@ -694,11 +701,13 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   child: _buildStatItem(
                       'Racha',
                       _formatRacha(rachaActual),
-                      rachaActual >= 0 ? Colors.green : Colors.red,
+                      rachaActual >= 0
+                          ? AppColors.success
+                          : AppColors.dangerRed,
                       Icons.local_fire_department)),
               Expanded(
                   child: _buildStatItem('Mejor', '$mejorRacha días',
-                      Colors.amber, Icons.emoji_events)),
+                      AppColors.badgeGold, Icons.emoji_events)),
               Expanded(
                   child: _buildStatItem('Tendencia', tendencia,
                       _getTendenciaColor(tendencia), Icons.trending_up)),
@@ -726,7 +735,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           Text(
             value,
             style: TextStyle(
-                color: color, fontSize: 14, fontWeight: FontWeight.bold),
+                color: color,
+                fontSize: AppFontSize.bodyMedium,
+                fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
           ),
@@ -734,7 +745,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           Text(
             label,
             style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
+                color: Colors.white.withValues(alpha: 0.7),
+                fontSize: AppFontSize.labelSmall),
             textAlign: TextAlign.center,
           ),
         ],
@@ -746,7 +758,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2A44),
+        color: AppColors.secHeaderEnd,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -762,7 +774,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   'Patrón Semanal',
                   style: TextStyle(
                       color: Colors.white,
-                      fontSize: 18,
+                      fontSize: AppFontSize.bodyLarge,
                       fontWeight: FontWeight.bold),
                 ),
               ),
@@ -786,7 +798,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             width: 80,
             child: Text(dia,
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8), fontSize: 13)),
+                    color: Colors.white.withValues(alpha: 0.8),
+                    fontSize: AppFontSize.bodyMedium)),
           ),
           Expanded(
             child: Stack(
@@ -825,7 +838,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               style: TextStyle(
                 color: _getColorPorPorcentaje(porcentaje),
                 fontWeight: FontWeight.bold,
-                fontSize: 13,
+                fontSize: AppFontSize.bodyMedium,
               ),
             ),
           ),
@@ -840,7 +853,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2A44),
+        color: AppColors.secHeaderEnd,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -855,7 +868,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   'Historial Reciente',
                   style: TextStyle(
                       color: Colors.white,
-                      fontSize: 18,
+                      fontSize: AppFontSize.bodyLarge,
                       fontWeight: FontWeight.bold),
                 ),
               ),
@@ -884,11 +897,11 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
     switch (estado.toLowerCase()) {
       case 'presente':
-        color = Colors.green;
+        color = AppColors.success;
         icon = Icons.check;
         break;
       case 'falta':
-        color = Colors.red;
+        color = AppColors.dangerRed;
         icon = Icons.close;
         break;
       default:
@@ -919,7 +932,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           Text(
             fechaFormateada,
             style: TextStyle(
-                color: color, fontSize: 12, fontWeight: FontWeight.bold),
+                color: color,
+                fontSize: AppFontSize.bodySmall,
+                fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -927,9 +942,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   }
 
   Color _getColorPorPorcentaje(double porcentaje) {
-    if (porcentaje >= 80) return Colors.green;
-    if (porcentaje >= 60) return Colors.orange;
-    return Colors.red;
+    if (porcentaje >= 80) return AppColors.success;
+    if (porcentaje >= 60) return AppColors.warning;
+    return AppColors.dangerRed;
   }
 
   String _getTextoPrediccion(double prediccion) {
@@ -947,9 +962,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   }
 
   Color _getTendenciaColor(String tendencia) {
-    if (tendencia.contains('↑')) return Colors.green;
-    if (tendencia.contains('↓')) return Colors.red;
-    return Colors.blue;
+    if (tendencia.contains('↑')) return AppColors.success;
+    if (tendencia.contains('↓')) return AppColors.dangerRed;
+    return AppColors.skyBlue;
   }
 
   String _getRecomendacion() {

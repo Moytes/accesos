@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
@@ -134,7 +135,6 @@ class _DetalleAsistenciaAlumnoScreenState
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
         appBar: AppBar(
           backgroundColor: AppColors.primaryDark,
           foregroundColor: Colors.white,
@@ -145,11 +145,12 @@ class _DetalleAsistenciaAlumnoScreenState
                 widget.alumnoNombre,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16.5),
+                style: const TextStyle(fontSize: AppFontSize.bodyLarge),
               ),
               Text(
                 '${widget.materiaNombre} · Grupo ${widget.grupo}',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                style: const TextStyle(
+                    fontSize: AppFontSize.bodySmall, color: Colors.white70),
               ),
             ],
           ),
@@ -179,7 +180,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   'Asistencia Acumulada',
                                   style: TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.bodyMedium,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -187,7 +188,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   '${pct.toStringAsFixed(1)}%',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 30,
+                                    fontSize: AppFontSize.headlineSmall,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -195,7 +196,7 @@ class _DetalleAsistenciaAlumnoScreenState
                                   '$total sesiones registradas',
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.bodySmall,
                                   ),
                                 ),
                               ],
@@ -226,7 +227,7 @@ class _DetalleAsistenciaAlumnoScreenState
                     const Text(
                       'Historial de incidencias y faltas',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: AppFontSize.bodyLarge,
                         fontWeight: FontWeight.bold,
                         color: AppColors.primaryDark,
                       ),
@@ -272,7 +273,7 @@ class _DetalleAsistenciaAlumnoScreenState
                               style: TextStyle(
                                 color: c,
                                 fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
+                                fontSize: AppFontSize.bodySmall,
                               ),
                             ),
                             trailing: PopupMenuButton<String>(
@@ -320,7 +321,7 @@ class _DetalleAsistenciaAlumnoScreenState
             Text(
               '$val',
               style: TextStyle(
-                fontSize: 20,
+                fontSize: AppFontSize.titleLarge,
                 fontWeight: FontWeight.bold,
                 color: color,
               ),
@@ -328,7 +329,8 @@ class _DetalleAsistenciaAlumnoScreenState
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(fontSize: 11.5, color: Colors.grey[700]),
+              style: TextStyle(
+                  fontSize: AppFontSize.labelSmall, color: Colors.grey[700]),
             ),
           ],
         ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../service/api_service.dart';
 import '../service/connectivity_service.dart';
@@ -856,7 +857,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                   widget.nombreMateria,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: AppFontSize.bodyLarge,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primaryDark,
                   ),
@@ -864,7 +865,9 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'Grupo ${widget.grupo}',
-                  style: TextStyle(color: Colors.grey[700], fontSize: 14),
+                  style: TextStyle(
+                      color: Colors.grey[700],
+                      fontSize: AppFontSize.bodyMedium),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -932,7 +935,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                       return Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFF3E0),
+                          color: AppColors.surfaceSoftBlue,
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Column(
@@ -991,7 +994,7 @@ class _ClaseQrScreenState extends State<ClaseQrScreen> {
                               ? 'Tiempo restante: ${_fmt(_remainingSeconds)}'
                               : 'QR expirado',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: AppFontSize.bodyLarge,
                             fontWeight: FontWeight.bold,
                             color: _remainingSeconds > 0
                                 ? AppColors.primaryDark

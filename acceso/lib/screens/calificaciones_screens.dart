@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
@@ -122,14 +123,15 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
               Text(
                 alumno['nombre']?.toString() ?? 'Alumno',
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: AppFontSize.bodyLarge,
                   fontWeight: FontWeight.bold,
                   color: AppColors.primaryDark,
                 ),
               ),
               Text(
                 '${widget.nombreMateria} · Parcial $_parcial',
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                style: TextStyle(
+                    fontSize: AppFontSize.bodyMedium, color: Colors.grey[700]),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -152,7 +154,7 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
               const Text(
                 'Nivel de Desempeño:',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: AppFontSize.bodyMedium,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primaryDark,
                 ),
@@ -286,7 +288,6 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
   @override
   Widget build(BuildContext context) {
     final scaffold = Scaffold(
-      backgroundColor: AppColors.surfaceLight,
       appBar: widget.embedded
           ? null
           : AppBar(
@@ -295,15 +296,20 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Calificaciones', style: TextStyle(fontSize: 17)),
+                  const Text('Calificaciones',
+                      style: TextStyle(fontSize: AppFontSize.bodyLarge)),
                   Text(
                     '${widget.nombreMateria} · Grupo ${widget.grupo}',
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    style: const TextStyle(
+                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
                   ),
                 ],
               ),
               actions: [
-                IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
+                IconButton(
+                    tooltip: 'Actualizar',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _cargar),
               ],
             ),
       body: Column(
@@ -376,7 +382,7 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
                                       style: TextStyle(
                                         color: color,
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 12,
+                                        fontSize: AppFontSize.bodySmall,
                                       ),
                                     ),
                                   ),
@@ -390,7 +396,7 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
                                   subtitle: Text(
                                     'Matrícula: ${al['matricula'] ?? ''}${cal?['comentario'] != null ? "\n${cal!['comentario']}" : ""}',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.bodySmall,
                                       color: Colors.grey[700],
                                     ),
                                   ),
@@ -498,13 +504,15 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
         appBar: AppBar(
           backgroundColor: AppColors.primaryDark,
           foregroundColor: Colors.white,
           title: const Text('Mi Kárdex Académico'),
           actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
+            IconButton(
+                tooltip: 'Actualizar',
+                icon: const Icon(Icons.refresh),
+                onPressed: _cargar),
           ],
         ),
         body: _isLoading
@@ -525,7 +533,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                         child: const Text(
                           'Kárdex disponible offline desde la última sincronización.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: AppFontSize.bodySmall,
                             color: AppColors.primaryDark,
                           ),
                         ),
@@ -548,7 +556,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                   widget.nombreAlumno ?? 'Historial Académico',
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.bodyMedium,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -558,7 +566,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                       : '--',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 32,
+                                    fontSize: AppFontSize.displaySmall,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -566,7 +574,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                   'Promedio general acumulado',
                                   style: TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.bodySmall,
                                   ),
                                 ),
                               ],
@@ -618,7 +626,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                 Text(
                                   entry.key,
                                   style: const TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: AppFontSize.bodyLarge,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.primaryDark,
                                   ),
@@ -650,7 +658,7 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
                                         'P$numP: ${nota ?? ''} ($nivel)',
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
-                                          fontSize: 12.5,
+                                          fontSize: AppFontSize.bodySmall,
                                           color: color,
                                         ),
                                       ),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_font_sizes.dart';
 import '../navigation/shells/alumno_shell.dart';
 import '../service/session_service.dart';
 import 'asistencia_materia.dart';
@@ -74,9 +76,9 @@ class AsistenciaItem extends StatelessWidget {
                   child: Text(
                     materia,
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: AppFontSize.bodyLarge,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF003366),
+                      color: AppColors.primaryDark,
                       height: 1.3,
                     ),
                   ),
@@ -89,7 +91,7 @@ class AsistenciaItem extends StatelessWidget {
                     Text(
                       'Asistencias',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: AppFontSize.labelSmall,
                         color: Colors.grey[600],
                       ),
                     ),
@@ -97,9 +99,9 @@ class AsistenciaItem extends StatelessWidget {
                     Text(
                       porcentaje,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: AppFontSize.bodyLarge,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF003366),
+                        color: AppColors.primaryDark,
                       ),
                     ),
                   ],

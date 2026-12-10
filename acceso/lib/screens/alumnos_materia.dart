@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_service.dart';
 import '../service/session_wrapper.dart';
@@ -181,7 +182,6 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
     final profId = SessionService().userId ?? '';
 
     final scaffold = Scaffold(
-      backgroundColor: AppColors.surfaceLight,
       appBar: widget.embedded
           ? null
           : AppBar(
@@ -194,11 +194,12 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
                     widget.materiaNombre,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16.5),
+                    style: const TextStyle(fontSize: AppFontSize.bodyLarge),
                   ),
                   Text(
                     'Grupo ${widget.grupo} · ${_alumnos.length} alumnos',
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    style: const TextStyle(
+                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
                   ),
                 ],
               ),
@@ -251,7 +252,7 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
               child: const Text(
                 'Mostrando datos guardados en caché offline.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppFontSize.bodySmall,
                   color: AppColors.primaryDark,
                   fontWeight: FontWeight.w500,
                 ),
@@ -383,7 +384,7 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
                           child: Text(
                             '$dia $hi-$hf${salon.isNotEmpty ? " · $salon" : ""}',
                             style: const TextStyle(
-                              fontSize: 11.5,
+                              fontSize: AppFontSize.labelSmall,
                               color: AppColors.primaryDark,
                               fontWeight: FontWeight.w600,
                             ),
@@ -405,6 +406,7 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
                     ),
                     suffixIcon: _search.isNotEmpty
                         ? IconButton(
+                            tooltip: 'Limpiar búsqueda',
                             icon: const Icon(Icons.clear, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
@@ -462,7 +464,8 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
     return ElevatedButton.icon(
       onPressed: onTap,
       icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 12.5)),
+      label:
+          Text(label, style: const TextStyle(fontSize: AppFontSize.bodySmall)),
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
         foregroundColor: Colors.white,

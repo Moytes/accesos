@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_font_sizes.dart';
 import '../config/api_config.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
@@ -627,11 +628,13 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
             activeColor: AppColors.primary,
             title: const Text(
               'Todos mis grupos de todas las materias',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppFontSize.bodyMedium),
             ),
             subtitle: const Text(
               'Publica el aviso para todos tus alumnos activos',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: AppFontSize.bodySmall),
             ),
           ),
           Divider(height: 1, color: Colors.grey.shade200),
@@ -642,11 +645,13 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
             activeColor: AppColors.primary,
             title: const Text(
               'Una materia o grupo específico',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppFontSize.bodyMedium),
             ),
             subtitle: const Text(
               'Elige exactamente la materia y el grupo destinatario',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: AppFontSize.bodySmall),
             ),
           ),
         ],
@@ -677,7 +682,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
           _claseIdSeleccionada != null
               ? 'Clase seleccionada${_grupoSeleccionado != null ? " (Grupo $_grupoSeleccionado)" : ""}.'
               : 'No se encontraron materias disponibles.',
-          style: TextStyle(color: Colors.grey[700], fontSize: 13),
+          style: TextStyle(
+              color: Colors.grey[700], fontSize: AppFontSize.bodyMedium),
         ),
       );
     }
