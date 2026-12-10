@@ -4,7 +4,10 @@ import '../service/connectivity_service.dart';
 import '../service/session_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
-import '../widgets/admin_ui_components.dart';
+import '../service/api_result.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
 import 'qralumnos.dart';
 
 class PedirSalonScreen extends StatefulWidget {
@@ -124,88 +127,53 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
           : 'Cambio temporal de aula por hoy',
     );
 
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+    final ok = await AppBottomSheet.show<bool>(
+      context,
+      title: 'Cambiar aula por hoy',
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Cambiar aula por hoy',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${claseHoy['materia_nombre'] ?? ''} · ${claseHoy['grupo_codigo'] ?? ''} (${claseHoy['hora_inicio']}-${claseHoy['hora_fin']})',
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: nuevoSalonId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Salón libre disponible hoy',
-                  border: OutlineInputBorder(),
-                ),
-                items: candidatoSalones.map((s) {
-                  final num = (s['numero'] ?? '').toString();
-                  final nom = (s['nombre'] ?? '').toString();
-                  final edif = (s['edificio'] ?? '').toString();
-                  return DropdownMenuItem(
-                    value: s['id'].toString(),
-                    child: Text(
-                      '$num${nom.isNotEmpty ? " · $nom" : ""}${edif.isNotEmpty ? " ($edif)" : ""}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (v) {
-                  if (v != null) setSheet(() => nuevoSalonId = v);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: motivoCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Motivo del cambio (visible para el grupo)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  icon: const Icon(Icons.swap_horiz_rounded),
-                  label: const Text('Confirmar Cambio Solo Hoy'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryDark,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+        builder: (ctx, setSheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${claseHoy['materia_nombre'] ?? ''} · ${claseHoy['grupo_codigo'] ?? ''} (${claseHoy['hora_inicio']}-${claseHoy['hora_fin']})',
+              style: Theme.of(ctx).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<String>(
+              value: nuevoSalonId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                  labelText: 'Salón libre disponible hoy'),
+              items: candidatoSalones.map((s) {
+                final num = (s['numero'] ?? '').toString();
+                final nom = (s['nombre'] ?? '').toString();
+                final edif = (s['edificio'] ?? '').toString();
+                return DropdownMenuItem(
+                  value: s['id'].toString(),
+                  child: Text(
+                    '$num${nom.isNotEmpty ? " · $nom" : ""}${edif.isNotEmpty ? " ($edif)" : ""}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ),
-            ],
-          ),
+                );
+              }).toList(),
+              onChanged: (v) {
+                if (v != null) setSheet(() => nuevoSalonId = v);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(
+              label: 'Motivo del cambio (visible para el grupo)',
+              controller: motivoCtrl,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PrimaryButton(
+              label: 'Confirmar cambio solo hoy',
+              icon: Icons.swap_horiz_rounded,
+              expand: true,
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
         ),
       ),
     );
@@ -349,438 +317,313 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Solicitar Salón'),
+        appBar: AppTopBar(
+          title: 'Solicitar salón',
           actions: [
-            IconButton(
-                icon: const Icon(Icons.refresh), onPressed: _cargarDatos),
+            AppAction(
+              icon: Icons.refresh,
+              label: 'Actualizar',
+              onPressed: _cargarDatos,
+            ),
           ],
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: _cargarDatos,
-                child: ResponsiveContainer(
-                  padding: EdgeInsets.zero,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
+        body: AsyncView<List<Map<String, dynamic>>>(
+          result: _isLoading ? null : ApiResult.success(_salones),
+          onRetry: _cargarDatos,
+          isEmpty: (_) => false,
+          builder: (context, _) => RefreshIndicator(
+            semanticsLabel: 'Actualizar',
+            onRefresh: _cargarDatos,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                ContentFrame(
+                  form: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_clasesHoy.isNotEmpty) ...[
-                        const Text(
-                          'Mis Clases de Hoy (Cambio de Aula)',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ..._clasesHoy.map((ch) {
-                          final reubicado = ch['reubicado_hoy'] == true;
-                          final conflicto =
-                              ch['salon_fijo_ocupado_evento'] == true;
-                          final salonFijo =
-                              '${ch['salon_fijo_numero'] ?? ''} ${(ch['salon_fijo_nombre'] ?? '').toString()}'
-                                  .trim();
-                          final salonHoy =
-                              '${ch['salon_hoy_numero'] ?? ''} ${(ch['salon_hoy_nombre'] ?? '').toString()}'
-                                  .trim();
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            color: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              side: BorderSide(
-                                color: conflicto
-                                    ? AppColors.dangerRed
-                                    : (reubicado
-                                        ? AppColors.warning
-                                        : Colors.transparent),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${ch['materia_nombre'] ?? ''} (${ch['grupo_codigo'] ?? ''})',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14.5,
-                                            color: AppColors.primaryDark,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        '${ch['hora_inicio']}-${ch['hora_fin']}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    reubicado
-                                        ? 'Reubicada hoy a: $salonHoy (habitual: $salonFijo)'
-                                        : 'Aula habitual: ${salonFijo.isNotEmpty ? salonFijo : "Sin aula"}',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: reubicado
-                                          ? AppColors.warning
-                                          : Colors.grey[700],
-                                      fontWeight: reubicado
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                  if (conflicto && !reubicado) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Aviso: tu aula habitual fue solicitada hoy (${ch['evento_motivo'] ?? 'evento'}).',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.dangerRed,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 8),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => _reubicarClaseSheet(ch),
-                                      icon: const Icon(Icons.swap_horiz_rounded,
-                                          size: 17),
-                                      label: Text(
-                                        reubicado
-                                            ? 'Cambiar a otra aula'
-                                            : 'Cambiar aula por hoy',
-                                      ),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: AppColors.primaryDark,
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                        const SizedBox(height: 12),
+                        const SectionHeader(
+                            title: 'Mis clases de hoy (cambio de aula)'),
+                        for (final ch in _clasesHoy) _claseHoyCard(ch),
+                        const SizedBox(height: AppSpacing.sm),
                       ],
                       if (_misReservaciones.isNotEmpty) ...[
-                        const Text(
-                          'Mis Reservaciones Activas',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ..._misReservaciones.map(_buildReservacionCard),
-                        const SizedBox(height: 16),
+                        const SectionHeader(title: 'Mis reservaciones activas'),
+                        for (final r in _misReservaciones)
+                          _buildReservacionCard(r),
+                        const SizedBox(height: AppSpacing.sm),
                       ],
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Nueva Solicitud de Salón',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                value: libres.any(
-                                  (s) =>
-                                      s['id']?.toString() ==
-                                      _salonSeleccionadoId,
-                                )
-                                    ? _salonSeleccionadoId
-                                    : null,
-                                decoration: const InputDecoration(
-                                  labelText: 'Salón disponible',
-                                  border: OutlineInputBorder(),
-                                ),
-                                items: libres.map((s) {
-                                  final id = s['id'].toString();
-                                  final num = s['numero'] ?? '';
-                                  final nom = s['nombre'] ?? '';
-                                  final edif = s['edificio'] ?? '';
-                                  return DropdownMenuItem(
-                                    value: id,
-                                    child: Text(
-                                      '$num ${nom.toString().isNotEmpty ? "· $nom" : ""} ${edif.toString().isNotEmpty ? "($edif)" : ""}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (v) =>
-                                    setState(() => _salonSeleccionadoId = v),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _numEmpCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Número de empleado',
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                        ? 'Ingresa tu número de empleado'
-                                        : null,
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      value: _tipoUso,
-                                      isExpanded: true,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Tipo de uso',
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      items: const [
-                                        DropdownMenuItem(
-                                          value: 'asesoria',
-                                          child: Text(
-                                            'Asesoría',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'clase_extra',
-                                          child: Text(
-                                            'Clase extra / Reposición',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'tutoria_grupal',
-                                          child: Text(
-                                            'Tutoría grupal',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'tutoria_individual',
-                                          child: Text(
-                                            'Tutoría individual',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'evento',
-                                          child: Text(
-                                            'Evento',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                      onChanged: (v) {
-                                        if (v != null)
-                                          setState(() => _tipoUso = v);
-                                      },
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: DropdownButtonFormField<int>(
-                                      value: _duracionMinutos,
-                                      isExpanded: true,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Duración',
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      items: const [60, 90, 120, 180]
-                                          .map(
-                                            (m) => DropdownMenuItem(
-                                              value: m,
-                                              child: Text(
-                                                '$m min',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          )
-                                          .toList(),
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setState(() => _duracionMinutos = v);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _materiaCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Materia o actividad',
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                        ? 'Indica la materia o actividad'
-                                        : null,
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _motivoCtrl,
-                                maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Motivo de solicitud',
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                        ? 'Indica el motivo'
-                                        : null,
-                              ),
-                              const SizedBox(height: 8),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title:
-                                    const Text('Requiere pase de lista con QR'),
-                                value: _requierePaseLista,
-                                onChanged: (v) =>
-                                    setState(() => _requierePaseLista = v),
-                              ),
-                              if (_requierePaseLista &&
-                                  _clasesProfesor.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: DropdownButtonFormField<String>(
-                                    isExpanded: true,
-                                    value: _claseSeleccionadaId,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Vincular materia / clase',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: _clasesProfesor
-                                        .map(
-                                          (m) => DropdownMenuItem(
-                                            value: (m['clase_id'] ?? m['id'])
-                                                .toString(),
-                                            child: Text(
-                                              m['nombre']?.toString() ??
-                                                  'Clase',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (v) => setState(
-                                        () => _claseSeleccionadaId = v),
-                                  ),
-                                ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: _isSubmitting ? null : _reservar,
-                                  icon: _isSubmitting
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(Icons.meeting_room_outlined),
-                                  label: Text(
-                                    _isSubmitting
-                                        ? 'Reservando...'
-                                        : 'Confirmar Reservación',
-                                  ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primaryDark,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      _formulario(libres),
+                      const SizedBox(height: AppSpacing.md),
+                      SectionHeader(
+                        title:
+                            'Disponibilidad general (${libres.length}/${_salones.length} libres)',
                       ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Disponibilidad General (${libres.length}/${_salones.length} libres)',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: _salones.map((s) {
-                          final disp = _salonEstaDisponible(s);
-                          final num = s['numero']?.toString() ?? '';
-                          return Chip(
-                            avatar: Icon(
-                              disp ? Icons.check_circle : Icons.lock,
-                              size: 16,
-                              color: disp
-                                  ? AppColors.success
-                                  : AppColors.dangerRed,
-                            ),
-                            label: Text(
-                              num,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            backgroundColor: Colors.white,
-                          );
-                        }).toList(),
-                      ),
+                      _disponibilidad(),
                     ],
                   ),
                 ),
-              ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
+  Widget _claseHoyCard(Map<String, dynamic> ch) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    final reubicado = ch['reubicado_hoy'] == true;
+    final conflicto = ch['salon_fijo_ocupado_evento'] == true;
+    final salonFijo =
+        '${ch['salon_fijo_numero'] ?? ''} ${(ch['salon_fijo_nombre'] ?? '').toString()}'
+            .trim();
+    final salonHoy =
+        '${ch['salon_hoy_numero'] ?? ''} ${(ch['salon_hoy_nombre'] ?? '').toString()}'
+            .trim();
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${ch['materia_nombre'] ?? ''} (${ch['grupo_codigo'] ?? ''})',
+              style: t.titleMedium?.copyWith(color: scheme.primary),
+            ),
+            Text('${ch['hora_inicio']}-${ch['hora_fin']}', style: t.bodyMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              reubicado
+                  ? 'Reubicada hoy a: $salonHoy (habitual: $salonFijo)'
+                  : 'Aula habitual: ${salonFijo.isNotEmpty ? salonFijo : "Sin aula"}',
+              style: t.bodyMedium,
+            ),
+            if (reubicado || conflicto) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (reubicado)
+                    StatusChip.custom(
+                      label: 'Reubicada hoy',
+                      icon: Icons.swap_horiz_rounded,
+                      accent: sem.pendiente,
+                      textColor: sem.onStatusText,
+                    ),
+                  if (conflicto && !reubicado)
+                    StatusChip.custom(
+                      label:
+                          'Aula habitual solicitada (${ch['evento_motivo'] ?? 'evento'})',
+                      icon: Icons.warning_amber_rounded,
+                      accent: sem.faltaAccent,
+                      textColor: sem.onStatusText,
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerRight,
+              child: SecondaryButton(
+                label:
+                    reubicado ? 'Cambiar a otra aula' : 'Cambiar aula por hoy',
+                icon: Icons.swap_horiz_rounded,
+                onPressed: () => _reubicarClaseSheet(ch),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _formulario(List<Map<String, dynamic>> libres) {
+    final t = Theme.of(context).textTheme;
+    final tipoUso = DropdownButtonFormField<String>(
+      value: _tipoUso,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Tipo de uso'),
+      items: const [
+        DropdownMenuItem(value: 'asesoria', child: Text('Asesoría')),
+        DropdownMenuItem(
+            value: 'clase_extra', child: Text('Clase extra / Reposición')),
+        DropdownMenuItem(
+            value: 'tutoria_grupal', child: Text('Tutoría grupal')),
+        DropdownMenuItem(
+            value: 'tutoria_individual', child: Text('Tutoría individual')),
+        DropdownMenuItem(value: 'evento', child: Text('Evento')),
+      ],
+      onChanged: (v) {
+        if (v != null) setState(() => _tipoUso = v);
+      },
+    );
+    final duracion = DropdownButtonFormField<int>(
+      value: _duracionMinutos,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Duración'),
+      items: [
+        for (final m in const [60, 90, 120, 180])
+          DropdownMenuItem(value: m, child: Text('$m min')),
+      ],
+      onChanged: (v) {
+        if (v != null) setState(() => _duracionMinutos = v);
+      },
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('Nueva solicitud de salón', style: t.titleMedium),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                value: libres.any(
+                  (s) => s['id']?.toString() == _salonSeleccionadoId,
+                )
+                    ? _salonSeleccionadoId
+                    : null,
+                decoration:
+                    const InputDecoration(labelText: 'Salón disponible'),
+                items: libres.map((s) {
+                  final id = s['id'].toString();
+                  final num = s['numero'] ?? '';
+                  final nom = s['nombre'] ?? '';
+                  final edif = s['edificio'] ?? '';
+                  return DropdownMenuItem(
+                    value: id,
+                    child: Text(
+                      '$num ${nom.toString().isNotEmpty ? "· $nom" : ""} ${edif.toString().isNotEmpty ? "($edif)" : ""}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
+                onChanged: (v) => setState(() => _salonSeleccionadoId = v),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(
+                label: 'Número de empleado',
+                controller: _numEmpCtrl,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Ingresa tu número de empleado'
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              LayoutBuilder(builder: (context, c) {
+                if (c.maxWidth >= 440) {
+                  return Row(
+                    children: [
+                      Expanded(child: tipoUso),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: duracion),
+                    ],
+                  );
+                }
+                return Column(children: [
+                  tipoUso,
+                  const SizedBox(height: AppSpacing.sm),
+                  duracion,
+                ]);
+              }),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(
+                label: 'Materia o actividad',
+                controller: _materiaCtrl,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Indica la materia o actividad'
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(
+                label: 'Motivo de solicitud',
+                controller: _motivoCtrl,
+                maxLines: 2,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Indica el motivo' : null,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Requiere pase de lista con QR'),
+                value: _requierePaseLista,
+                onChanged: (v) => setState(() => _requierePaseLista = v),
+              ),
+              if (_requierePaseLista && _clasesProfesor.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    value: _claseSeleccionadaId,
+                    decoration: const InputDecoration(
+                        labelText: 'Vincular materia / clase'),
+                    items: [
+                      for (final m in _clasesProfesor)
+                        DropdownMenuItem(
+                          value: (m['clase_id'] ?? m['id']).toString(),
+                          child: Text(
+                            (m['nombre'] ?? m['nom_mat'] ?? 'Clase').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _claseSeleccionadaId = v),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xs),
+              PrimaryButton(
+                label:
+                    _isSubmitting ? 'Reservando...' : 'Confirmar reservación',
+                icon: Icons.meeting_room_outlined,
+                expand: true,
+                loading: _isSubmitting,
+                onPressed: _reservar,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _disponibilidad() {
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    return Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        for (final s in _salones)
+          StatusChip.custom(
+            label:
+                '${s['numero'] ?? ''} · ${_salonEstaDisponible(s) ? 'Libre' : 'Ocupado'}',
+            icon: _salonEstaDisponible(s) ? Icons.check_circle : Icons.lock,
+            accent:
+                _salonEstaDisponible(s) ? sem.presenteText : sem.faltaAccent,
+            textColor: sem.onStatusText,
+          ),
+      ],
+    );
+  }
+
   Widget _buildReservacionCard(Map<String, dynamic> r) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     final resId = r['id']?.toString() ?? '';
     final salon = (r['salon_numero'] ?? r['salon'] ?? 'Salón').toString();
     final materia = (r['materia'] ?? '').toString();
@@ -789,62 +632,52 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
     final claseId = (r['clase_id'] ?? r['claseId'] ?? '').toString();
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(Icons.meeting_room, color: AppColors.primaryDark),
-                const SizedBox(width: 8),
+                Icon(Icons.meeting_room, color: scheme.primary),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
                     'Salón $salon · $materia',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: AppColors.primaryDark,
-                    ),
+                    style: t.titleMedium?.copyWith(color: scheme.primary),
                   ),
-                ),
-                Chip(
-                  label: Text(
-                    estado.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
+            const SizedBox(height: AppSpacing.xs),
+            StatusChip.custom(
+              label: estado.replaceAll('_', ' '),
+              icon: estado == 'en_uso'
+                  ? Icons.play_circle
+                  : Icons.event_available,
+              accent: estado == 'en_uso' ? sem.presenteText : sem.justificado,
+              textColor: sem.onStatusText,
+            ),
             if (motivo.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(motivo, style: TextStyle(color: Colors.grey[700])),
+              const SizedBox(height: AppSpacing.xs),
+              Text(motivo, style: t.bodyMedium),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
-              spacing: 8,
-              runSpacing: 6,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
                 if (estado != 'en_uso')
-                  ElevatedButton.icon(
+                  PrimaryButton(
+                    label: 'Check-in',
+                    icon: Icons.login,
                     onPressed: () => _checkIn(resId),
-                    icon: const Icon(Icons.login, size: 16),
-                    label: const Text('Check-in'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ),
                 if (claseId.isNotEmpty)
-                  ElevatedButton.icon(
+                  SecondaryButton(
+                    label: 'QR pase',
+                    icon: Icons.qr_code_2,
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -856,31 +689,16 @@ class _PedirSalonScreenState extends State<PedirSalonScreen> {
                         ),
                       ),
                     ),
-                    icon: const Icon(Icons.qr_code_2, size: 16),
-                    label: const Text('QR Pase'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryDark,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ),
-                OutlinedButton.icon(
+                SecondaryButton(
+                  label: 'Liberar',
+                  icon: Icons.logout,
                   onPressed: () => _liberar(resId),
-                  icon: const Icon(Icons.logout, size: 16),
-                  label: const Text('Liberar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.successDark,
-                    visualDensity: VisualDensity.compact,
-                  ),
                 ),
-                OutlinedButton.icon(
+                SecondaryButton(
+                  label: 'Cancelar',
+                  icon: Icons.cancel_outlined,
                   onPressed: () => _cancelar(resId),
-                  icon: const Icon(Icons.cancel_outlined, size: 16),
-                  label: const Text('Cancelar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.dangerRed,
-                    visualDensity: VisualDensity.compact,
-                  ),
                 ),
               ],
             ),

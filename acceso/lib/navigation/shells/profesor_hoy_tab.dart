@@ -96,6 +96,7 @@ class _ProfesorHoyTabState extends State<ProfesorHoyTab> {
       onRetry: _cargar,
       isEmpty: (_) => false,
       builder: (context, d) => RefreshIndicator(
+        semanticsLabel: 'Actualizar',
         onRefresh: _cargar,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),

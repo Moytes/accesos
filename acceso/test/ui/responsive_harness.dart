@@ -19,6 +19,9 @@ import 'dart:io';
 
 import 'package:acceso/navigation/shells/alumno_shell.dart';
 import 'package:acceso/navigation/shells/profesor_shell.dart';
+import 'package:acceso/navigation/shells/tutor_shell.dart';
+import 'package:acceso/screens/ficha_alumno_lectura_screen.dart';
+import 'package:acceso/screens/materias.dart';
 import 'package:acceso/screens/avisos_profesor_screen.dart';
 import 'package:acceso/screens/clase_panel_screen.dart';
 import 'package:acceso/screens/crear_anuncio_screen.dart';
@@ -353,6 +356,7 @@ Future<http.Response> harnessHandler(http.Request req) async {
           'edificio': 'Edificio B',
           'ocupado': i == 2,
           'disponible': i != 2,
+          'capacidad': 30 + i,
         },
     ]);
   }
@@ -393,6 +397,49 @@ Future<http.Response> harnessHandler(http.Request req) async {
   }
   if (m(r'^/justificantes/profesor/[^/]+/aprobados$') && !harnessDatosLegacy) {
     return _json(_justificantes);
+  }
+  if (m(r'^/academico/alumnos/[^/]+/clases/[^/]+/prediccion$') &&
+      !harnessDatosLegacy) {
+    return _json({
+      'success': true,
+      'alumno': {'nombre': 'María Fernanda López Hernández de la Cruz'},
+      'fechas': [
+        for (var d = 1; d <= 12; d++) '2026-11-${d.toString().padLeft(2, '0')}'
+      ],
+      'asistencias': [
+        for (var d = 1; d <= 12; d++) d % 5 == 0 ? 'falta' : 'presente',
+      ],
+      'estadisticas': {
+        'totalClases': 12,
+        'totalPresentes': 10,
+        'totalFaltas': 2,
+        'porcentajeAsistencia': 83.3,
+        'rachaActual': 4,
+        'mejorRacha': 6,
+        'tendencia':
+            'Estable con riesgo moderado de reprobar por inasistencias',
+      },
+      'patronSemanal': {
+        'Lunes': 90.0,
+        'Martes': 80.0,
+        'Miércoles': 70.0,
+        'Jueves': 85.0,
+        'Viernes': 60.0
+      },
+    });
+  }
+  if (m(r'^/academico/grupos/[^/]+/materias$') && !harnessDatosLegacy) {
+    return _json([
+      for (var i = 1; i <= 3; i++)
+        {
+          'id': i == 1 ? kClaseId : 'clase-t$i',
+          'nombre': i == 1 ? kMateriaLarga : 'Materia del grupo número $i',
+          'profesor_nombre': 'Dra. Ana María Estrada Villalobos',
+          'horario':
+              'Lun 08:00-09:40, Mié 10:00-11:40 (Laboratorio de cómputo 2)',
+          'salon_hoy': i == 2 ? 'B-305 (Aula magna del edificio B)' : '',
+        },
+    ]);
   }
   if (m(r'^/anuncios/alumno/[^/]+$')) {
     return _json([
@@ -641,6 +688,7 @@ List<HarnessScreen> harnessScreens() => [
       ),
       ..._alumnoExtraScreens(),
       ..._profesorExtraScreens(),
+      ..._tutorExtraScreens(),
       HarnessScreen(
         'QR del alumno (QRScreen)',
         'alumno',
@@ -1094,6 +1142,33 @@ List<HarnessScreen> _profesorExtraScreens() => [
           nombreAlumno: 'María Fernanda López Hernández',
           matricula: '2021000123',
           claseId: kClaseId,
+        ),
+      ),
+    ];
+
+/// Pantallas adicionales del rol Tutor (pestañas y flujo de solo lectura).
+List<HarnessScreen> _tutorExtraScreens() => [
+      for (final (i, n) in [(1, 'Grupos'), (2, 'Justificantes'), (3, 'Más')])
+        HarnessScreen(
+          'Tutor: pestaña $n',
+          'tutor',
+          () => TutorShell(
+              userId: kTutorId, nombre: 'Roberto Sánchez', initialIndex: i),
+        ),
+      HarnessScreen(
+        'Tutor: Materias del grupo (MateriasScreen)',
+        'tutor',
+        () => const MateriasScreen(grupo: 'TI-401', soloLectura: true),
+      ),
+      HarnessScreen(
+        'Tutor: Ficha del alumno en solo lectura',
+        'tutor',
+        () => const FichaAlumnoLecturaScreen(
+          alumnoId: 'a1',
+          alumnoNombre: 'María Fernanda López Hernández de la Cruz',
+          claseId: kClaseId,
+          materiaNombre: kMateriaLarga,
+          matricula: '2021000123',
         ),
       ),
     ];

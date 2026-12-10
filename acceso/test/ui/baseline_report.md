@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 540. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
+**Combinaciones: 615. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -52,6 +52,11 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Profesor: Solicitar salón (PedirSalonScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Detalle de asistencia de un alumno | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: pestaña Grupos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: pestaña Más | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: Materias del grupo (MateriasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: Ficha del alumno en solo lectura | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | QR del alumno (QRScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 
 ## Hallazgos únicos por pantalla (peor caso)
@@ -186,14 +191,33 @@ Sin desbordes en 15 combinaciones.
 
 ### Profesor: Solicitar salón (PedirSalonScreen) (rol: profesor)
 
-Otras excepciones (no overflow):
-- ListTile background color or ink splashes may be invisible.
+Sin desbordes en 15 combinaciones.
 
 ### Profesor: Detalle de asistencia de un alumno (rol: profesor)
 
 Sin desbordes en 15 combinaciones.
 
 ### Profesor: Predicción de un alumno (PrediccionAlumnoScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Tutor: pestaña Grupos (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Tutor: pestaña Justificantes (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Tutor: pestaña Más (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Tutor: Materias del grupo (MateriasScreen) (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Tutor: Ficha del alumno en solo lectura (rol: tutor)
 
 Sin desbordes en 15 combinaciones.
 
@@ -730,6 +754,81 @@ Sin desbordes en 15 combinaciones.
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.0 | OK |  |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.3 | OK |  |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 2.0 | OK |  |
+| Tutor: pestaña Grupos | 320x568 | 1.0 | OK |  |
+| Tutor: pestaña Grupos | 320x568 | 1.3 | OK |  |
+| Tutor: pestaña Grupos | 320x568 | 2.0 | OK |  |
+| Tutor: pestaña Grupos | 360x800 | 1.0 | OK |  |
+| Tutor: pestaña Grupos | 360x800 | 1.3 | OK |  |
+| Tutor: pestaña Grupos | 360x800 | 2.0 | OK |  |
+| Tutor: pestaña Grupos | 412x915 | 1.0 | OK |  |
+| Tutor: pestaña Grupos | 412x915 | 1.3 | OK |  |
+| Tutor: pestaña Grupos | 412x915 | 2.0 | OK |  |
+| Tutor: pestaña Grupos | 600x960 | 1.0 | OK |  |
+| Tutor: pestaña Grupos | 600x960 | 1.3 | OK |  |
+| Tutor: pestaña Grupos | 600x960 | 2.0 | OK |  |
+| Tutor: pestaña Grupos | 1024x768 | 1.0 | OK |  |
+| Tutor: pestaña Grupos | 1024x768 | 1.3 | OK |  |
+| Tutor: pestaña Grupos | 1024x768 | 2.0 | OK |  |
+| Tutor: pestaña Justificantes | 320x568 | 1.0 | OK |  |
+| Tutor: pestaña Justificantes | 320x568 | 1.3 | OK |  |
+| Tutor: pestaña Justificantes | 320x568 | 2.0 | OK |  |
+| Tutor: pestaña Justificantes | 360x800 | 1.0 | OK |  |
+| Tutor: pestaña Justificantes | 360x800 | 1.3 | OK |  |
+| Tutor: pestaña Justificantes | 360x800 | 2.0 | OK |  |
+| Tutor: pestaña Justificantes | 412x915 | 1.0 | OK |  |
+| Tutor: pestaña Justificantes | 412x915 | 1.3 | OK |  |
+| Tutor: pestaña Justificantes | 412x915 | 2.0 | OK |  |
+| Tutor: pestaña Justificantes | 600x960 | 1.0 | OK |  |
+| Tutor: pestaña Justificantes | 600x960 | 1.3 | OK |  |
+| Tutor: pestaña Justificantes | 600x960 | 2.0 | OK |  |
+| Tutor: pestaña Justificantes | 1024x768 | 1.0 | OK |  |
+| Tutor: pestaña Justificantes | 1024x768 | 1.3 | OK |  |
+| Tutor: pestaña Justificantes | 1024x768 | 2.0 | OK |  |
+| Tutor: pestaña Más | 320x568 | 1.0 | OK |  |
+| Tutor: pestaña Más | 320x568 | 1.3 | OK |  |
+| Tutor: pestaña Más | 320x568 | 2.0 | OK |  |
+| Tutor: pestaña Más | 360x800 | 1.0 | OK |  |
+| Tutor: pestaña Más | 360x800 | 1.3 | OK |  |
+| Tutor: pestaña Más | 360x800 | 2.0 | OK |  |
+| Tutor: pestaña Más | 412x915 | 1.0 | OK |  |
+| Tutor: pestaña Más | 412x915 | 1.3 | OK |  |
+| Tutor: pestaña Más | 412x915 | 2.0 | OK |  |
+| Tutor: pestaña Más | 600x960 | 1.0 | OK |  |
+| Tutor: pestaña Más | 600x960 | 1.3 | OK |  |
+| Tutor: pestaña Más | 600x960 | 2.0 | OK |  |
+| Tutor: pestaña Más | 1024x768 | 1.0 | OK |  |
+| Tutor: pestaña Más | 1024x768 | 1.3 | OK |  |
+| Tutor: pestaña Más | 1024x768 | 2.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 320x568 | 1.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 320x568 | 1.3 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 320x568 | 2.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 360x800 | 1.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 360x800 | 1.3 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 360x800 | 2.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 412x915 | 1.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 412x915 | 1.3 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 412x915 | 2.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 600x960 | 1.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 600x960 | 1.3 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 600x960 | 2.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 1024x768 | 1.0 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 1024x768 | 1.3 | OK |  |
+| Tutor: Materias del grupo (MateriasScreen) | 1024x768 | 2.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 320x568 | 1.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 320x568 | 1.3 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 320x568 | 2.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 360x800 | 1.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 360x800 | 1.3 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 360x800 | 2.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 412x915 | 1.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 412x915 | 1.3 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 412x915 | 2.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 600x960 | 1.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 600x960 | 1.3 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 600x960 | 2.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.0 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.3 | OK |  |
+| Tutor: Ficha del alumno en solo lectura | 1024x768 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.3 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 2.0 | OK |  |

@@ -78,6 +78,7 @@ class _AlumnoAsistenciaTabState extends State<AlumnoAsistenciaTab> {
       builder: (context, materias) => LayoutBuilder(builder: (context, c) {
         final dividido = c.maxWidth >= 720;
         final lista = RefreshIndicator(
+          semanticsLabel: 'Actualizar',
           onRefresh: _cargar,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),

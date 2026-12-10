@@ -4,6 +4,7 @@ import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_semantic_colors.dart';
 import '../theme/app_spacing.dart';
+import '../ui/evidence.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
@@ -248,6 +249,7 @@ class _JustificantesProfesorScreenState
         builder: (context, todos) {
           final items = _filtrar(todos);
           return RefreshIndicator(
+            semanticsLabel: 'Actualizar',
             onRefresh: _cargar,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -308,9 +310,7 @@ class _JustificantesProfesorScreenState
     final asunto = (j['asunto'] ?? '').toString();
     final comentarioTutor =
         (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
-    final rawUrls =
-        (j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'] ?? '')
-            .toString();
+    final rawUrls = evidenciaCsv(j);
     final rawDetalles = j['detalles'];
     final detalles = rawDetalles is List
         ? rawDetalles

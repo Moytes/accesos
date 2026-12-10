@@ -8,6 +8,7 @@ import '../service/session_wrapper.dart';
 import '../theme/app_semantic_colors.dart';
 import '../theme/app_spacing.dart';
 import '../ui/date_format.dart';
+import '../ui/evidence.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
@@ -109,6 +110,7 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
         builder: (context, all) {
           final items = _filtrar(all);
           return RefreshIndicator(
+            semanticsLabel: 'Actualizar',
             onRefresh: _cargarJustificantes,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -185,9 +187,7 @@ class _JustificanteCard extends StatelessWidget {
     final asunto = (j['asunto'] ?? '').toString();
     final comentarioTutor =
         (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
-    final rawUrls =
-        (j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'] ?? '')
-            .toString();
+    final rawUrls = evidenciaCsv(j);
 
     final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
     final List<String> fechas = rawFechas is List

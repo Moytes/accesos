@@ -551,12 +551,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             children: [
               Icon(Icons.psychology, color: Colors.white, size: 28),
               SizedBox(width: 12),
-              Text(
-                'Predicción para mañana',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+              Flexible(
+                child: Text(
+                  'Predicción para mañana',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -755,12 +757,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               Icon(Icons.calendar_view_week,
                   color: AppColors.skyBlue, size: 24),
               SizedBox(width: 8),
-              Text(
-                'Patrón Semanal',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+              Flexible(
+                child: Text(
+                  'Patrón Semanal',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -846,12 +850,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             children: [
               Icon(Icons.history, color: AppColors.skyBlue, size: 24),
               SizedBox(width: 8),
-              Text(
-                'Historial Reciente',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+              Flexible(
+                child: Text(
+                  'Historial Reciente',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),

@@ -107,6 +107,7 @@ class _AsistenciaMateriaScreenState extends State<AsistenciaMateriaScreen> {
       onRetry: _cargarDatos,
       isEmpty: (_) => false,
       builder: (context, d) => RefreshIndicator(
+        semanticsLabel: 'Actualizar',
         onRefresh: _cargarDatos,
         child: _contenido(context, d),
       ),

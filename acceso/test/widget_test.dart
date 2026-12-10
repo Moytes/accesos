@@ -581,7 +581,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Eliminar aviso'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Eliminar'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
       await tester.pumpAndSettle();
 
       expect(find.text('Entrega de práctica con captura'), findsNothing);

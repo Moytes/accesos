@@ -4,7 +4,7 @@ library;
 // Goldens "después" del rediseño (por fase). Referencia visual, no corren por
 // defecto (tag `goldens-despues` con skip en dart_test.yaml).
 //
-// Fase 4: Inicio del Alumno; Fase 5: Inicio del Profesor, a 360x800 y 1024x768 (escala 1.0, fuente Ahem).
+// Fase 4: Inicio del Alumno; Fase 5: Inicio del Profesor; Fase 6: Inicio del Tutor, a 360x800 y 1024x768 (escala 1.0, fuente Ahem).
 //   flutter test --run-skipped --tags goldens-despues --update-goldens test/ui/goldens_despues_test.dart
 // Las imágenes llevan la fecha del día de generación.
 import 'package:flutter/material.dart';
@@ -22,6 +22,7 @@ void main() {
   final casos = <String, HarnessScreen>{
     'alumno_inicio': pantallas[0], // Inicio Alumno (Fase 4)
     'profesor_inicio': pantallas[1], // Inicio Profesor (Fase 5)
+    'tutor_inicio': pantallas[2], // Inicio Tutor (Fase 6)
   };
 
   casos.forEach((nombre, pantalla) {

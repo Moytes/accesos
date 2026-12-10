@@ -14,7 +14,15 @@ import 'shell_widgets.dart';
 /// Navegación del Tutor: Inicio · Grupos · Justificantes · Más.
 /// (El tutor NO tiene Psicología, QR ni edición de asistencia: solo lectura.)
 class TutorShell extends StatefulWidget {
-  const TutorShell({super.key, required this.userId, this.nombre});
+  const TutorShell({
+    super.key,
+    required this.userId,
+    this.nombre,
+    this.initialIndex = 0,
+  });
+
+  /// Pestaña inicial (útil para pruebas).
+  final int initialIndex;
 
   final String userId;
   final String? nombre;
@@ -60,17 +68,43 @@ class _TutorShellState extends State<TutorShell> {
       userId: widget.userId,
       nombre: widget.nombre,
       currentRole: 'tutor',
+      initialIndex: widget.initialIndex,
+      actions: [
+        AppAction(
+          icon: Icons.download,
+          label: 'Lista oficial',
+          onPressed: () =>
+              tutorDescargarListaOficial(context, _grupos?.data ?? const []),
+        ),
+        AppAction(
+          icon: Icons.refresh,
+          label: 'Actualizar',
+          onPressed: () {
+            _cargarGrupos();
+            _cargarPendientes();
+          },
+        ),
+      ],
       onDestinationSelected: (_) => _cargarPendientes(),
       destinations: [
         RoleDestination(
           icon: Icons.home_outlined,
           selectedIcon: Icons.home,
           label: 'Inicio',
-          builder: (_) => _TutorInicioTab(
-            userId: widget.userId,
-            nombre: widget.nombre ?? 'Tutor',
-            grupos: _grupos?.data ?? const [],
-            pendientes: _pendientes,
+          builder: (_) => AsyncView<List<Map<String, dynamic>>>(
+            result: _grupos,
+            onRetry: _cargarGrupos,
+            isEmpty: (_) => false,
+            builder: (context, grupos) => _TutorInicioTab(
+              userId: widget.userId,
+              nombre: widget.nombre ?? 'Tutor',
+              grupos: grupos,
+              pendientes: _pendientes,
+              onRefresh: () async {
+                await _cargarGrupos();
+                await _cargarPendientes();
+              },
+            ),
           ),
         ),
         RoleDestination(
@@ -83,6 +117,7 @@ class _TutorShellState extends State<TutorShell> {
             emptyIcon: Icons.groups_outlined,
             emptyTitle: 'No tienes grupos asignados',
             builder: (context, grupos) => RefreshIndicator(
+              semanticsLabel: 'Actualizar',
               onRefresh: _cargarGrupos,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -153,91 +188,99 @@ class _TutorShellState extends State<TutorShell> {
   }
 }
 
+/// Elige grupo y clase y abre la descarga de la lista oficial de asistencia.
+Future<T?> _elegirOpcion<T>(
+  BuildContext context, {
+  required String titulo,
+  required List<T> opciones,
+  required String Function(T) etiqueta,
+}) {
+  return AppBottomSheet.show<T>(
+    context,
+    title: titulo,
+    builder: (ctx) => Column(
+      children: [
+        for (final o in opciones)
+          AppListTile(title: etiqueta(o), onTap: () => Navigator.pop(ctx, o)),
+      ],
+    ),
+  );
+}
+
+/// Elige grupo -> clase y abre la descarga de la lista oficial.
+Future<void> tutorDescargarListaOficial(
+  BuildContext context,
+  List<Map<String, dynamic>> grupos,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (grupos.isEmpty) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('No tienes grupos asignados.')),
+    );
+    return;
+  }
+  Map<String, dynamic>? grupo = grupos.first;
+  if (grupos.length > 1) {
+    grupo = await _elegirOpcion<Map<String, dynamic>>(
+      context,
+      titulo: 'Elige el grupo',
+      opciones: grupos,
+      etiqueta: (g) => 'Grupo ${g['grupo'] ?? g['codigo'] ?? 'Sin nombre'}',
+    );
+  }
+  if (grupo == null || !context.mounted) return;
+  final nombreGrupo = (grupo['grupo'] ?? grupo['codigo'] ?? '').toString();
+
+  final r = await ApiService().getMateriasByGrupoResult(nombreGrupo);
+  if (!context.mounted) return;
+  final clases = r.data;
+  if (clases == null) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(r.userMessage),
+      backgroundColor: Theme.of(context).colorScheme.error,
+    ));
+    return;
+  }
+  if (clases.isEmpty) {
+    messenger.showSnackBar(const SnackBar(
+        content: Text('Este grupo no tiene clases registradas.')));
+    return;
+  }
+  final clase = await _elegirOpcion<Map<String, dynamic>>(
+    context,
+    titulo: 'Elige la clase de $nombreGrupo',
+    opciones: clases,
+    etiqueta: (c) => (c['nombre'] ?? c['materia'] ?? 'Clase').toString(),
+  );
+  if (clase == null || !context.mounted) return;
+  await mostrarDialogoListaAsistencia(
+    context,
+    claseId: (clase['id'] ?? clase['clase_id'] ?? '').toString(),
+    titulo: '${clase['nombre'] ?? 'Clase'} · $nombreGrupo',
+  );
+}
+
 class _TutorInicioTab extends StatelessWidget {
   const _TutorInicioTab({
     required this.userId,
     required this.nombre,
     required this.grupos,
     required this.pendientes,
+    required this.onRefresh,
   });
+
+  final Future<void> Function() onRefresh;
 
   final String userId;
   final String nombre;
   final List<Map<String, dynamic>> grupos;
   final int pendientes;
 
-  Future<T?> _elegir<T>(
-    BuildContext context, {
-    required String titulo,
-    required List<T> opciones,
-    required String Function(T) etiqueta,
-  }) {
-    return AppBottomSheet.show<T>(
-      context,
-      title: titulo,
-      builder: (ctx) => Column(
-        children: [
-          for (final o in opciones)
-            AppListTile(title: etiqueta(o), onTap: () => Navigator.pop(ctx, o)),
-        ],
-      ),
-    );
-  }
-
-  /// Elige grupo -> clase y abre la descarga de la lista oficial.
-  Future<void> _descargarListaOficial(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (grupos.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('No tienes grupos asignados.')),
-      );
-      return;
-    }
-    Map<String, dynamic>? grupo = grupos.first;
-    if (grupos.length > 1) {
-      grupo = await _elegir<Map<String, dynamic>>(
-        context,
-        titulo: 'Elige el grupo',
-        opciones: grupos,
-        etiqueta: (g) => 'Grupo ${g['grupo'] ?? g['codigo'] ?? 'Sin nombre'}',
-      );
-    }
-    if (grupo == null || !context.mounted) return;
-    final nombreGrupo = (grupo['grupo'] ?? grupo['codigo'] ?? '').toString();
-
-    final r = await ApiService().getMateriasByGrupoResult(nombreGrupo);
-    if (!context.mounted) return;
-    final clases = r.data;
-    if (clases == null) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(r.userMessage),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ));
-      return;
-    }
-    if (clases.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Este grupo no tiene clases registradas.')));
-      return;
-    }
-    final clase = await _elegir<Map<String, dynamic>>(
-      context,
-      titulo: 'Elige la clase de $nombreGrupo',
-      opciones: clases,
-      etiqueta: (c) => (c['nombre'] ?? c['materia'] ?? 'Clase').toString(),
-    );
-    if (clase == null || !context.mounted) return;
-    await mostrarDialogoListaAsistencia(
-      context,
-      claseId: (clase['id'] ?? clase['clase_id'] ?? '').toString(),
-      titulo: '${clase['nombre'] ?? 'Clase'} · $nombreGrupo',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final scope = RoleShellScope.of(context);
     return ShellScrollBody(
+      onRefresh: onRefresh,
       children: [
         ShellWelcomeCard(
           userId: userId,
@@ -278,7 +321,7 @@ class _TutorInicioTab extends StatelessWidget {
           ShellQuickLink(
             icon: Icons.download_outlined,
             title: 'Lista oficial de asistencia',
-            onTap: () => _descargarListaOficial(context),
+            onTap: () => tutorDescargarListaOficial(context, grupos),
           ),
         ]),
       ],

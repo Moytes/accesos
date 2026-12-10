@@ -75,6 +75,7 @@ class _GruposScreenState extends State<GruposScreen> {
           emptyIcon: Icons.groups_outlined,
           emptyTitle: 'No hay grupos asignados',
           builder: (context, grupos) => RefreshIndicator(
+            semanticsLabel: 'Actualizar',
             onRefresh: _cargarGrupos,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),

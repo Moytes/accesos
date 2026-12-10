@@ -9,7 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'responsive_harness.dart';
 
-bool _estrictoActivo(String rol) => rol == 'alumno' || rol == 'profesor';
+bool _estrictoActivo(String rol) =>
+    rol == 'alumno' || rol == 'profesor' || rol == 'tutor';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -211,6 +211,10 @@ class ShellScrollBody extends StatelessWidget {
     );
     return onRefresh == null
         ? list
-        : RefreshIndicator(onRefresh: onRefresh!, child: list);
+        : RefreshIndicator(
+            semanticsLabel: 'Actualizar',
+            onRefresh: onRefresh!,
+            child: list,
+          );
   }
 }

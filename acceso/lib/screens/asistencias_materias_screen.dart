@@ -9,6 +9,7 @@ import '../ui/date_format.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/lista_asistencia_dialog.dart';
+import 'ficha_alumno_lectura_screen.dart';
 import 'qralumnos.dart';
 import 'temas_clase_screen.dart';
 
@@ -357,6 +358,22 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     );
   }
 
+  /// Tutor: ficha del alumno en solo lectura (estadísticas, inasistencias, kárdex).
+  void _verFicha(Map<String, dynamic> alumno) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FichaAlumnoLecturaScreen(
+          alumnoId: alumno['id']?.toString() ?? '',
+          alumnoNombre: alumno['nombre']?.toString() ?? 'Alumno',
+          matricula: alumno['matricula']?.toString(),
+          claseId: widget.claseId,
+          materiaNombre: widget.nombreMateria,
+        ),
+      ),
+    );
+  }
+
   Future<void> _descargarLista() => mostrarDialogoListaAsistencia(
         context,
         claseId: widget.claseId,
@@ -516,6 +533,7 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
     final tema = d.temas[_soloFecha(fecha)];
     final filas = [for (final al in d.alumnos) _fila(context, d, al, fecha)];
     return RefreshIndicator(
+      semanticsLabel: 'Actualizar',
       onRefresh: _cargarTabla,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -741,6 +759,15 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
               ),
             const SizedBox(height: AppSpacing.xs),
             control,
+            if (widget.soloLectura)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _verFicha(alumno),
+                  icon: const Icon(Icons.person_search_outlined),
+                  label: const Text('Ver ficha'),
+                ),
+              ),
           ],
         ),
       ),
@@ -775,12 +802,28 @@ class _AsistenciasMateriasScreenState extends State<AsistenciasMateriasScreen> {
       ResponsiveColumn(
         label: 'Alumno',
         width: 200,
-        cell: (c, al) => Text(
-          al['nombre']?.toString() ?? '',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: t.titleSmall,
-        ),
+        cell: (c, al) {
+          final nombre = Text(
+            al['nombre']?.toString() ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: t.titleSmall,
+          );
+          if (!widget.soloLectura) return nombre;
+          // Tutor: el nombre abre la ficha del alumno (solo lectura).
+          return Semantics(
+            button: true,
+            label: 'Ver ficha de ${al['nombre']}',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: () => _verFicha(al),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                child: Align(alignment: Alignment.centerLeft, child: nombre),
+              ),
+            ),
+          );
+        },
       ),
       for (final f in d.fechas)
         ResponsiveColumn(
