@@ -61,7 +61,8 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
   }
 
   Future<void> _cargarTemas() async {
-    final ApiResult<List<TemaClase>> r = await _api.getTemasClase(widget.claseId);
+    final ApiResult<List<TemaClase>> r =
+        await _api.getTemasClase(widget.claseId);
     if (!mounted) return;
     setState(() {
       _unidades = TemaClase.unidadesDe(r.data ?? const []);
@@ -99,7 +100,8 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
 
   Future<void> _descargar() async {
     if (_desde != null && _hasta != null && _hasta!.isBefore(_desde!)) {
-      setState(() => _error = 'La fecha final no puede ser anterior a la inicial.');
+      setState(
+          () => _error = 'La fecha final no puede ser anterior a la inicial.');
       return;
     }
     setState(() {
@@ -183,9 +185,8 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
                     ),
                   ),
                 ],
-                onChanged: _descargando
-                    ? null
-                    : (v) => setState(() => _unidad = v),
+                onChanged:
+                    _descargando ? null : (v) => setState(() => _unidad = v),
               ),
               if (_avisoTemas != null)
                 Padding(
@@ -272,7 +273,8 @@ class _ListaAsistenciaDialogState extends State<_ListaAsistenciaDialog> {
                   ),
                 )
               : const Icon(Icons.download),
-          label: Text(_descargando ? 'Descargando...' : 'Descargar y compartir'),
+          label:
+              Text(_descargando ? 'Descargando...' : 'Descargar y compartir'),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primaryDark,
             foregroundColor: Colors.white,

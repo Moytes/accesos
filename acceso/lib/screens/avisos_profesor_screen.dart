@@ -467,7 +467,7 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_comment_outlined),
         label: const Text(
-          'Nuevo aviso',
+          'Crear aviso',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),

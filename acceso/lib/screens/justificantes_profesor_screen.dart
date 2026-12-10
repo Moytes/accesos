@@ -1,14 +1,43 @@
 import 'package:flutter/material.dart';
+import '../service/api_result.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
+/// Detalles de justificante pendientes de dictamen del profesor (todas las clases).
+int contarDetallesPendientes(List<Map<String, dynamic>> justificantes) {
+  var n = 0;
+  for (final j in justificantes) {
+    final detalles = j['detalles'];
+    if (detalles is! List) continue;
+    for (final d in detalles) {
+      if (d is! Map) continue;
+      final est = (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente')
+          .toString();
+      if (est == 'pendiente' && (d['id']?.toString() ?? '').isNotEmpty) n++;
+    }
+  }
+  return n;
+}
+
+JustificanteEstado _estadoDe(String est) => switch (est) {
+      'aplicado' => JustificanteEstado.aprobado,
+      'rechazado' => JustificanteEstado.rechazado,
+      _ => JustificanteEstado.pendiente,
+    };
+
+/// Bandeja de dictámenes del profesor (justificantes avalados por Tutoría).
 class JustificantesProfesorScreen extends StatefulWidget {
   final String profesorId;
   final String materiaNombre;
   final String grupo;
   final String claseId;
+
+  /// true: dentro del panel de clase (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
 
   const JustificantesProfesorScreen({
     super.key,
@@ -16,6 +45,7 @@ class JustificantesProfesorScreen extends StatefulWidget {
     required this.materiaNombre,
     required this.grupo,
     required this.claseId,
+    this.embedded = false,
   });
 
   @override
@@ -26,8 +56,7 @@ class JustificantesProfesorScreen extends StatefulWidget {
 class _JustificantesProfesorScreenState
     extends State<JustificantesProfesorScreen> {
   final ApiService _apiService = ApiService();
-  List<Map<String, dynamic>> _justificantes = [];
-  bool _isLoading = true;
+  ApiResult<List<Map<String, dynamic>>>? _result; // null = cargando
   bool _soloEstaClase = true;
 
   @override
@@ -37,20 +66,29 @@ class _JustificantesProfesorScreenState
   }
 
   Future<void> _cargar() async {
-    setState(() => _isLoading = true);
-    final list = await _apiService.getJustificantesAprobadosByProfesor(
-      widget.profesorId,
-    );
-    if (!mounted) return;
-    setState(() {
-      _justificantes = list;
-      _isLoading = false;
-    });
+    if (mounted) setState(() => _result = null);
+    try {
+      final list = await _apiService.getJustificantesAprobadosByProfesor(
+        widget.profesorId,
+      );
+      if (!mounted) return;
+      setState(() => _result = ApiResult.success(
+            list,
+            fromCache: _apiService.lastDataFromCache,
+          ));
+    } catch (e) {
+      debugPrint('Error al cargar justificantes del profesor: $e');
+      if (!mounted) return;
+      setState(() => _result = ApiResult.failure(
+            message: 'No se pudieron cargar los justificantes.',
+            networkError: true,
+          ));
+    }
   }
 
-  List<Map<String, dynamic>> get _itemsFiltrados {
-    if (!_soloEstaClase || widget.claseId.isEmpty) return _justificantes;
-    return _justificantes.where((j) {
+  List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> todos) {
+    if (!_soloEstaClase || widget.claseId.isEmpty) return todos;
+    return todos.where((j) {
       final detalles = j['detalles'];
       if (detalles is List) {
         return detalles.any(
@@ -69,40 +107,43 @@ class _JustificantesProfesorScreenState
   }
 
   Future<String?> _pedirComentario(bool aceptar) async {
-    String texto = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          aceptar ? 'Aplicar justificación' : 'No aplicar justificación',
-        ),
-        content: TextField(
-          maxLines: 3,
-          onChanged: (v) => texto = v,
-          decoration: const InputDecoration(
-            labelText: 'Comentario docente (opcional)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
+    final ctrl = TextEditingController();
+    final ok = await AppDialog.show<bool>(
+      context,
+      title: aceptar ? 'Aplicar justificación' : 'No aplicar justificación',
+      content: AppTextField(
+        label: 'Comentario docente (opcional)',
+        controller: ctrl,
+        maxLines: 3,
+      ),
+      actions: [
+        Builder(
+          builder: (ctx) => TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar'),
           ),
-          ElevatedButton(
+        ),
+        Builder(
+          builder: (ctx) => FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  aceptar ? AppColors.success : AppColors.dangerRed,
-              foregroundColor: Colors.white,
-            ),
             child: Text(aceptar ? 'Aplicar' : 'Rechazar'),
           ),
-        ],
+        ),
+      ],
+    );
+    final texto = ctrl.text.trim();
+    // Sin dispose(): la ruta del diálogo aún se anima al cerrar.
+    return ok == true ? texto : null;
+  }
+
+  void _aviso(String texto, {bool error = false}) {
+    final scheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        backgroundColor: error ? scheme.error : null,
       ),
     );
-    if (ok != true) return null;
-    return texto.trim();
   }
 
   Future<void> _dictaminarDetalle(
@@ -122,17 +163,12 @@ class _JustificantesProfesorScreenState
 
     if (r.isSuccess || r.isPending) {
       final queued = r.isPending;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            queued
-                ? 'Pendiente de envío: el dictamen se enviará al conectarse.'
-                : (aceptar
-                    ? 'Asistencia marcada como justificada.'
-                    : 'Detalle rechazado.'),
-          ),
-          backgroundColor: queued ? AppColors.warning : AppColors.success,
-        ),
+      _aviso(
+        queued
+            ? 'Pendiente de envío: el dictamen se enviará al conectarse.'
+            : (aceptar
+                ? 'Asistencia marcada como justificada.'
+                : 'Detalle rechazado.'),
       );
       if (queued) {
         setState(() {
@@ -142,19 +178,11 @@ class _JustificantesProfesorScreenState
         await _cargar();
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(r.userMessage),
-          backgroundColor: AppColors.dangerRed,
-        ),
-      );
+      _aviso(r.userMessage, error: true);
     }
   }
 
-  Future<void> _aplicarGeneral(
-    Map<String, dynamic> j,
-    bool aceptar,
-  ) async {
+  Future<void> _aplicarGeneral(Map<String, dynamic> j, bool aceptar) async {
     final comentario = await _pedirComentario(aceptar);
     if (comentario == null || !mounted) return;
 
@@ -184,123 +212,95 @@ class _JustificantesProfesorScreenState
 
     if (r.isSuccess || r.isPending) {
       final queued = r.isPending;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            queued
-                ? 'Pendiente de envío: el dictamen se aplicará al reconectar.'
-                : (aceptar
-                    ? 'Justificación aplicada a la asistencia.'
-                    : 'Justificación marcada como no aceptada.'),
-          ),
-          backgroundColor: queued ? AppColors.warning : AppColors.success,
-        ),
+      _aviso(
+        queued
+            ? 'Pendiente de envío: el dictamen se aplicará al reconectar.'
+            : (aceptar
+                ? 'Justificación aplicada a la asistencia.'
+                : 'Justificación marcada como no aceptada.'),
       );
       if (!queued) await _cargar();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(r.userMessage),
-          backgroundColor: AppColors.dangerRed,
-        ),
-      );
+      _aviso(r.userMessage, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = _itemsFiltrados;
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Justificantes Aprobados', style: TextStyle(fontSize: 17)),
-              Text(
-                '${widget.materiaNombre} · Grupo ${widget.grupo}',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
-          actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (widget.claseId.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Esta clase'),
-                      selected: _soloEstaClase,
-                      selectedColor: AppColors.primaryDark,
-                      labelStyle: TextStyle(
-                        color: _soloEstaClase
-                            ? Colors.white
-                            : AppColors.primaryDark,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) => setState(() => _soloEstaClase = true),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: Text('Todas (${_justificantes.length})'),
-                      selected: !_soloEstaClase,
-                      selectedColor: AppColors.primaryDark,
-                      labelStyle: TextStyle(
-                        color: !_soloEstaClase
-                            ? Colors.white
-                            : AppColors.primaryDark,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) => setState(() => _soloEstaClase = false),
-                    ),
-                  ],
+    final scaffold = Scaffold(
+      appBar: widget.embedded
+          ? null
+          : AppTopBar(
+              title: 'Justificantes por dictaminar',
+              subtitle: '${widget.materiaNombre} · Grupo ${widget.grupo}',
+              actions: [
+                AppAction(
+                  icon: Icons.refresh,
+                  label: 'Actualizar',
+                  onPressed: _cargar,
                 ),
-              ),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _cargar,
-                      child: items.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: [
-                                Icon(
-                                  Icons.assignment_turned_in_outlined,
-                                  size: 60,
-                                  color: Colors.grey[400],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No hay justificantes aprobados pendientes por aplicar.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: Colors.grey[600]),
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(14),
-                              itemCount: items.length,
-                              itemBuilder: (ctx, i) => _buildCard(items[i]),
-                            ),
-                    ),
+              ],
             ),
-          ],
-        ),
+      body: AsyncView<List<Map<String, dynamic>>>(
+        result: _result,
+        onRetry: _cargar,
+        isEmpty: (_) => false,
+        builder: (context, todos) {
+          final items = _filtrar(todos);
+          return RefreshIndicator(
+            onRefresh: _cargar,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                ContentFrame(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.claseId.isNotEmpty) _filtros(todos.length),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (items.isEmpty)
+                        const StateMessageView(
+                          icon: Icons.assignment_turned_in_outlined,
+                          title: 'Sin justificantes por aplicar',
+                          message:
+                              'No hay justificantes avalados por Tutoría pendientes de dictamen.',
+                        )
+                      else
+                        for (final j in items) _buildCard(j),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
+    );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
+  }
+
+  Widget _filtros(int total) {
+    return Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        ChoiceChip(
+          label: const Text('Esta clase'),
+          selected: _soloEstaClase,
+          onSelected: (_) => setState(() => _soloEstaClase = true),
+        ),
+        ChoiceChip(
+          label: Text('Todas ($total)'),
+          selected: !_soloEstaClase,
+          onSelected: (_) => setState(() => _soloEstaClase = false),
+        ),
+      ],
     );
   }
 
   Widget _buildCard(Map<String, dynamic> j) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final alumno =
         (j['alumno_nombre'] ?? j['alumnoNombre'] ?? 'Alumno').toString();
     final matricula = (j['matricula'] ?? '').toString();
@@ -308,11 +308,9 @@ class _JustificantesProfesorScreenState
     final asunto = (j['asunto'] ?? '').toString();
     final comentarioTutor =
         (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
-    final rawUrls = (j['imagenes_urls'] ??
-            j['imagenesUrls'] ??
-            j['evidencia_url'] ??
-            '')
-        .toString();
+    final rawUrls =
+        (j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'] ?? '')
+            .toString();
     final rawDetalles = j['detalles'];
     final detalles = rawDetalles is List
         ? rawDetalles
@@ -328,216 +326,140 @@ class _JustificantesProfesorScreenState
         : <Map<String, dynamic>>[];
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Padding(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: scheme.primary,
                   child: Text(
                     alumno.isNotEmpty ? alumno[0].toUpperCase() : 'A',
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: scheme.onPrimary),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        alumno,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15.5,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
+                      Text(alumno,
+                          style:
+                              t.titleMedium?.copyWith(color: scheme.primary)),
                       if (matricula.isNotEmpty)
-                        Text(
-                          'Matrícula: $matricula',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                          ),
-                        ),
+                        Text('Matrícula: $matricula', style: t.bodySmall),
                     ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    'AVAL TUTOR',
-                    style: TextStyle(
-                      color: AppColors.successDark,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10.5,
-                    ),
                   ),
                 ),
               ],
             ),
-            const Divider(height: 18),
-            Text(
-              titulo,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+            const SizedBox(height: AppSpacing.xs),
+            StatusChip.custom(
+              label: 'Aval de Tutoría',
+              icon: Icons.verified,
+              accent: (Theme.of(context).extension<AppSemanticColors>() ??
+                      AppSemanticColors.light)
+                  .aprobado,
+              textColor: scheme.primary,
             ),
+            const Divider(height: AppSpacing.lg),
+            Text(titulo, style: t.titleMedium),
             if (asunto.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(asunto, style: TextStyle(color: Colors.grey[800])),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(asunto, style: t.bodyMedium),
             ],
             if (comentarioTutor.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Tutoría: $comentarioTutor',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontStyle: FontStyle.italic,
-                  color: Colors.grey[700],
-                ),
-              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text('Tutoría: $comentarioTutor',
+                  style: t.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
             ],
             if (rawUrls.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               EvidencePreviewStrip(rawUrlsCsv: rawUrls),
             ],
             if (detalles.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Sesiones incluidas:',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...detalles.map((d) {
-                final est = (d['estado_profesor'] ??
-                        d['estadoProfesor'] ??
-                        'pendiente')
-                    .toString();
-                final mat = (d['materia_nombre'] ??
-                        d['materiaNombre'] ??
-                        widget.materiaNombre)
-                    .toString();
-                final fecha =
-                    (d['fecha_falta'] ?? d['fechaFalta'] ?? '').toString();
-                final hasId = (d['id']?.toString() ?? '').isNotEmpty;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSoftBlue,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '$mat · $fecha',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            est.toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: est == 'aplicado'
-                                  ? AppColors.successDark
-                                  : (est == 'rechazado'
-                                      ? AppColors.dangerRed
-                                      : AppColors.warning),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (est == 'pendiente' && hasId) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => _dictaminarDetalle(d, false),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.dangerRed,
-                                  side: const BorderSide(
-                                    color: AppColors.dangerRed,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                child: const Text('Rechazar'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () => _dictaminarDetalle(d, true),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.success,
-                                  foregroundColor: Colors.white,
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                child: const Text('Aplicar Justificación'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              }),
+              const SizedBox(height: AppSpacing.sm),
+              Text('Sesiones incluidas', style: t.labelLarge),
+              const SizedBox(height: AppSpacing.xs),
+              for (final d in detalles) _detalle(d),
             ] else ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _aplicarGeneral(j, false),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.dangerRed,
-                        side: const BorderSide(color: AppColors.dangerRed),
-                      ),
-                      child: const Text('No aplicar'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => _aplicarGeneral(j, true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.success,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: const Text('Aplicar en clase'),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: AppSpacing.sm),
+              _acciones(
+                onRechazar: () => _aplicarGeneral(j, false),
+                onAplicar: () => _aplicarGeneral(j, true),
+                rechazar: 'No aplicar',
+                aplicar: 'Aplicar en clase',
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _detalle(Map<String, dynamic> d) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final est =
+        (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente').toString();
+    final mat =
+        (d['materia_nombre'] ?? d['materiaNombre'] ?? widget.materiaNombre)
+            .toString();
+    final fecha = (d['fecha_falta'] ?? d['fechaFalta'] ?? '').toString();
+    final hasId = (d['id']?.toString() ?? '').isNotEmpty;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('$mat · $fecha', style: t.labelLarge),
+              StatusChip.justificanteOf(context, _estadoDe(est)),
+            ],
+          ),
+          if (est == 'pendiente' && hasId) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _acciones(
+              onRechazar: () => _dictaminarDetalle(d, false),
+              onAplicar: () => _dictaminarDetalle(d, true),
+              rechazar: 'Rechazar',
+              aplicar: 'Aplicar justificación',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _acciones({
+    required VoidCallback onRechazar,
+    required VoidCallback onAplicar,
+    required String rechazar,
+    required String aplicar,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: SecondaryButton(label: rechazar, onPressed: onRechazar),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: PrimaryButton(label: aplicar, onPressed: onAplicar),
+        ),
+      ],
     );
   }
 }

@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 315. Con overflow: 12. Hallazgos únicos por combinación (suma): 12.**
+**Combinaciones: 540. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -21,11 +21,11 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Inicio Profesor (ProfessorDashboard) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Inicio Tutor (TutorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Asistencia por materia (AsistenciaMateriaScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Justificantes Alumno (JustificantesAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Justificantes Tutor (JustificantesTutorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
-| Justificantes Profesor (JustificantesProfesorScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Justificantes Profesor (JustificantesProfesorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: pestaña Asistencia | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: pestaña Avisos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
@@ -37,6 +37,21 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Alumno: Mis registros (EntradasSalidasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: Perfil (ProfileScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: Avisos pantalla completa (NotificacionesScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: pestaña Clases | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: pestaña Avisos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: pestaña Más | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Grupos de la materia (GruposScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: panel de clase, pestaña Asistencia | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: panel de clase, pestaña Temas | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: panel de clase, pestaña Calificaciones | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: panel de clase, pestaña Alumnos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: panel de clase, pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Crear aviso (CrearAnuncioScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Solicitar salón (PedirSalonScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Detalle de asistencia de un alumno | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | QR del alumno (QRScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 
 ## Hallazgos únicos por pantalla (peor caso)
@@ -59,15 +74,11 @@ Sin desbordes en 15 combinaciones.
 
 ### Tabla de asistencias Profesor (AsistenciasMateriasScreen) (rol: profesor)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Column @ lib/screens/asistencias_materias_screen.dart:477` | 13.0 | 5/15: 320x568@2.0, 360x800@2.0, 412x915@2.0, 600x960@2.0, 1024x768@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ### Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) (rol: tutor)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Column @ lib/screens/asistencias_materias_screen.dart:477` | 13.0 | 5/15: 320x568@2.0, 360x800@2.0, 412x915@2.0, 600x960@2.0, 1024x768@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ### Justificantes Alumno (JustificantesAlumnoScreen) (rol: alumno)
 
@@ -79,9 +90,7 @@ Sin desbordes en 15 combinaciones.
 
 ### Justificantes Profesor (JustificantesProfesorScreen) (rol: profesor)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Row @ lib/screens/justificantes_profesor_screen.dart:238` | 56.0 | 2/15: 320x568@2.0, 360x800@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ### Alumno: pestaña Asistencia (rol: alumno)
 
@@ -124,6 +133,67 @@ Sin desbordes en 15 combinaciones.
 Sin desbordes en 15 combinaciones.
 
 ### Alumno: Avisos pantalla completa (NotificacionesScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: pestaña Clases (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: pestaña Justificantes (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: pestaña Avisos (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: pestaña Más (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Grupos de la materia (GruposScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: panel de clase, pestaña Asistencia (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: panel de clase, pestaña Temas (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: panel de clase, pestaña Calificaciones (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: panel de clase, pestaña Alumnos (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: panel de clase, pestaña Justificantes (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Crear aviso (CrearAnuncioScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Solicitar salón (PedirSalonScreen) (rol: profesor)
+
+Otras excepciones (no overflow):
+- ListTile background color or ink splashes may be invisible.
+
+### Profesor: Detalle de asistencia de un alumno (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Predicción de un alumno (PrediccionAlumnoScreen) (rol: profesor)
 
 Sin desbordes en 15 combinaciones.
 
@@ -197,34 +267,34 @@ Sin desbordes en 15 combinaciones.
 | Asistencia por materia (AsistenciaMateriaScreen) | 1024x768 | 2.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 320x568 | 1.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 320x568 | 1.3 | OK |  |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 320x568 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 320x568 | 2.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 360x800 | 1.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 360x800 | 1.3 | OK |  |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 360x800 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 360x800 | 2.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 412x915 | 1.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 412x915 | 1.3 | OK |  |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 412x915 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 412x915 | 2.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 600x960 | 1.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 600x960 | 1.3 | OK |  |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 600x960 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 600x960 | 2.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 1024x768 | 1.0 | OK |  |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 1024x768 | 1.3 | OK |  |
-| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 1024x768 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Profesor (AsistenciasMateriasScreen) | 1024x768 | 2.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 320x568 | 1.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 320x568 | 1.3 | OK |  |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 320x568 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 320x568 | 2.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 360x800 | 1.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 360x800 | 1.3 | OK |  |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 360x800 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 360x800 | 2.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 412x915 | 1.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 412x915 | 1.3 | OK |  |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 412x915 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 412x915 | 2.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 600x960 | 1.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 600x960 | 1.3 | OK |  |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 600x960 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 600x960 | 2.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 1024x768 | 1.0 | OK |  |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 1024x768 | 1.3 | OK |  |
-| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 1024x768 | 2.0 | overflow (1) | `Column @ lib/screens/asistencias_materias_screen.dart:477` 13px |
+| Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | 1024x768 | 2.0 | OK |  |
 | Justificantes Alumno (JustificantesAlumnoScreen) | 320x568 | 1.0 | OK |  |
 | Justificantes Alumno (JustificantesAlumnoScreen) | 320x568 | 1.3 | OK |  |
 | Justificantes Alumno (JustificantesAlumnoScreen) | 320x568 | 2.0 | OK |  |
@@ -257,10 +327,10 @@ Sin desbordes en 15 combinaciones.
 | Justificantes Tutor (JustificantesTutorScreen) | 1024x768 | 2.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 320x568 | 1.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 320x568 | 1.3 | OK |  |
-| Justificantes Profesor (JustificantesProfesorScreen) | 320x568 | 2.0 | overflow (1) | `Row @ lib/screens/justificantes_profesor_screen.dart:238` 56px |
+| Justificantes Profesor (JustificantesProfesorScreen) | 320x568 | 2.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 360x800 | 1.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 360x800 | 1.3 | OK |  |
-| Justificantes Profesor (JustificantesProfesorScreen) | 360x800 | 2.0 | overflow (1) | `Row @ lib/screens/justificantes_profesor_screen.dart:238` 16px |
+| Justificantes Profesor (JustificantesProfesorScreen) | 360x800 | 2.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 412x915 | 1.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 412x915 | 1.3 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 412x915 | 2.0 | OK |  |
@@ -435,6 +505,231 @@ Sin desbordes en 15 combinaciones.
 | Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 1.0 | OK |  |
 | Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 1.3 | OK |  |
 | Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: pestaña Clases | 320x568 | 1.0 | OK |  |
+| Profesor: pestaña Clases | 320x568 | 1.3 | OK |  |
+| Profesor: pestaña Clases | 320x568 | 2.0 | OK |  |
+| Profesor: pestaña Clases | 360x800 | 1.0 | OK |  |
+| Profesor: pestaña Clases | 360x800 | 1.3 | OK |  |
+| Profesor: pestaña Clases | 360x800 | 2.0 | OK |  |
+| Profesor: pestaña Clases | 412x915 | 1.0 | OK |  |
+| Profesor: pestaña Clases | 412x915 | 1.3 | OK |  |
+| Profesor: pestaña Clases | 412x915 | 2.0 | OK |  |
+| Profesor: pestaña Clases | 600x960 | 1.0 | OK |  |
+| Profesor: pestaña Clases | 600x960 | 1.3 | OK |  |
+| Profesor: pestaña Clases | 600x960 | 2.0 | OK |  |
+| Profesor: pestaña Clases | 1024x768 | 1.0 | OK |  |
+| Profesor: pestaña Clases | 1024x768 | 1.3 | OK |  |
+| Profesor: pestaña Clases | 1024x768 | 2.0 | OK |  |
+| Profesor: pestaña Justificantes | 320x568 | 1.0 | OK |  |
+| Profesor: pestaña Justificantes | 320x568 | 1.3 | OK |  |
+| Profesor: pestaña Justificantes | 320x568 | 2.0 | OK |  |
+| Profesor: pestaña Justificantes | 360x800 | 1.0 | OK |  |
+| Profesor: pestaña Justificantes | 360x800 | 1.3 | OK |  |
+| Profesor: pestaña Justificantes | 360x800 | 2.0 | OK |  |
+| Profesor: pestaña Justificantes | 412x915 | 1.0 | OK |  |
+| Profesor: pestaña Justificantes | 412x915 | 1.3 | OK |  |
+| Profesor: pestaña Justificantes | 412x915 | 2.0 | OK |  |
+| Profesor: pestaña Justificantes | 600x960 | 1.0 | OK |  |
+| Profesor: pestaña Justificantes | 600x960 | 1.3 | OK |  |
+| Profesor: pestaña Justificantes | 600x960 | 2.0 | OK |  |
+| Profesor: pestaña Justificantes | 1024x768 | 1.0 | OK |  |
+| Profesor: pestaña Justificantes | 1024x768 | 1.3 | OK |  |
+| Profesor: pestaña Justificantes | 1024x768 | 2.0 | OK |  |
+| Profesor: pestaña Avisos | 320x568 | 1.0 | OK |  |
+| Profesor: pestaña Avisos | 320x568 | 1.3 | OK |  |
+| Profesor: pestaña Avisos | 320x568 | 2.0 | OK |  |
+| Profesor: pestaña Avisos | 360x800 | 1.0 | OK |  |
+| Profesor: pestaña Avisos | 360x800 | 1.3 | OK |  |
+| Profesor: pestaña Avisos | 360x800 | 2.0 | OK |  |
+| Profesor: pestaña Avisos | 412x915 | 1.0 | OK |  |
+| Profesor: pestaña Avisos | 412x915 | 1.3 | OK |  |
+| Profesor: pestaña Avisos | 412x915 | 2.0 | OK |  |
+| Profesor: pestaña Avisos | 600x960 | 1.0 | OK |  |
+| Profesor: pestaña Avisos | 600x960 | 1.3 | OK |  |
+| Profesor: pestaña Avisos | 600x960 | 2.0 | OK |  |
+| Profesor: pestaña Avisos | 1024x768 | 1.0 | OK |  |
+| Profesor: pestaña Avisos | 1024x768 | 1.3 | OK |  |
+| Profesor: pestaña Avisos | 1024x768 | 2.0 | OK |  |
+| Profesor: pestaña Más | 320x568 | 1.0 | OK |  |
+| Profesor: pestaña Más | 320x568 | 1.3 | OK |  |
+| Profesor: pestaña Más | 320x568 | 2.0 | OK |  |
+| Profesor: pestaña Más | 360x800 | 1.0 | OK |  |
+| Profesor: pestaña Más | 360x800 | 1.3 | OK |  |
+| Profesor: pestaña Más | 360x800 | 2.0 | OK |  |
+| Profesor: pestaña Más | 412x915 | 1.0 | OK |  |
+| Profesor: pestaña Más | 412x915 | 1.3 | OK |  |
+| Profesor: pestaña Más | 412x915 | 2.0 | OK |  |
+| Profesor: pestaña Más | 600x960 | 1.0 | OK |  |
+| Profesor: pestaña Más | 600x960 | 1.3 | OK |  |
+| Profesor: pestaña Más | 600x960 | 2.0 | OK |  |
+| Profesor: pestaña Más | 1024x768 | 1.0 | OK |  |
+| Profesor: pestaña Más | 1024x768 | 1.3 | OK |  |
+| Profesor: pestaña Más | 1024x768 | 2.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Grupos de la materia (GruposScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 320x568 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 320x568 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 320x568 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 360x800 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 360x800 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 360x800 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 412x915 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 412x915 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 412x915 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 600x960 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 600x960 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 600x960 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 1024x768 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 1024x768 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Asistencia | 1024x768 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 320x568 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 320x568 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 320x568 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 360x800 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 360x800 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 360x800 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 412x915 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 412x915 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 412x915 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 600x960 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 600x960 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 600x960 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 1024x768 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 1024x768 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Temas | 1024x768 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 320x568 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 320x568 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 320x568 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 360x800 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 360x800 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 360x800 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 412x915 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 412x915 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 412x915 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 600x960 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 600x960 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 600x960 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 1024x768 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 1024x768 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Calificaciones | 1024x768 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 320x568 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 320x568 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 320x568 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 360x800 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 360x800 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 360x800 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 412x915 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 412x915 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 412x915 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 600x960 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 600x960 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 600x960 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 1024x768 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 1024x768 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Alumnos | 1024x768 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 320x568 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 320x568 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 320x568 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 360x800 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 360x800 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 360x800 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 412x915 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 412x915 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 412x915 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 600x960 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 600x960 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 600x960 | 2.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 1024x768 | 1.0 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 1024x768 | 1.3 | OK |  |
+| Profesor: panel de clase, pestaña Justificantes | 1024x768 | 2.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Mis avisos pantalla completa (AvisosProfesorScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Crear aviso (CrearAnuncioScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Solicitar salón (PedirSalonScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 320x568 | 1.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 320x568 | 1.3 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 320x568 | 2.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 360x800 | 1.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 360x800 | 1.3 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 360x800 | 2.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 412x915 | 1.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 412x915 | 1.3 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 412x915 | 2.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 600x960 | 1.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 600x960 | 1.3 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 600x960 | 2.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 1024x768 | 1.0 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 1024x768 | 1.3 | OK |  |
+| Profesor: Detalle de asistencia de un alumno | 1024x768 | 2.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.3 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 2.0 | OK |  |

@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'responsive_harness.dart';
 
+bool _estrictoActivo(String rol) => rol == 'alumno' || rol == 'profesor';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -55,11 +57,12 @@ void main() {
                 reason: r.overflows.map((f) => f.toString()).join('\n'),
               );
             },
-            // Alumno: modo estricto ACTIVO desde la Fase 4; Profesor y Tutor se
-            // activan en sus fases (siguen con el tag responsive-strict).
-            skip: screen.rol != 'alumno',
-            tags:
-                screen.rol == 'alumno' ? const [] : const ['responsive-strict'],
+            // Alumno (Fase 4) y Profesor (Fase 5): modo estricto ACTIVO. El Tutor
+            // se activa en su fase (sigue con el tag responsive-strict).
+            skip: !_estrictoActivo(screen.rol),
+            tags: _estrictoActivo(screen.rol)
+                ? const []
+                : const ['responsive-strict'],
           );
         }
       }

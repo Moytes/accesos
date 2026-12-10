@@ -18,6 +18,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:acceso/navigation/shells/alumno_shell.dart';
+import 'package:acceso/navigation/shells/profesor_shell.dart';
+import 'package:acceso/screens/avisos_profesor_screen.dart';
+import 'package:acceso/screens/clase_panel_screen.dart';
+import 'package:acceso/screens/crear_anuncio_screen.dart';
+import 'package:acceso/screens/detalle_asistencia_alumno_screen.dart';
+import 'package:acceso/screens/grupos_screen.dart';
+import 'package:acceso/screens/pedir_salon_screen.dart';
+import 'package:acceso/screens/prediccion_alumno_screen.dart';
 import 'package:acceso/screens/alumnos.dart';
 import 'package:acceso/screens/calificaciones_screens.dart';
 import 'package:acceso/screens/entradas_salidas.dart';
@@ -201,9 +209,10 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-/// true: `/noticias` responde `[]` (los goldens de línea base de otros roles
-/// se generaron sin noticias de ejemplo).
-bool harnessNoticiasVacias = false;
+/// true: las rutas de datos añadidas desde la Fase 4 (noticias, salones,
+/// anuncios de profesor, clases de hoy, etc.) responden `[]`, como cuando se
+/// generaron los goldens de línea base de los roles que no se rediseñan.
+bool harnessDatosLegacy = false;
 
 /// Respuestas de ejemplo para los endpoints que usan las pantallas del harness.
 /// Todo lo no reconocido responde `[]` (igual que el resto de pruebas del repo).
@@ -286,6 +295,103 @@ Future<http.Response> harnessHandler(http.Request req) async {
     return _json([]);
   }
   if (m(r'^/justificantes/(alumno|tutor|profesor)/[^/]+(/aprobados)?$')) {
+    return _json(_justificantes);
+  }
+  if (m(r'^/academico/materias/[^/]+/grupos$') && !harnessDatosLegacy) {
+    return _json([
+      for (var i = 1; i <= 2; i++)
+        {
+          'clase_id': i == 1 ? kClaseId : 'clase-g$i',
+          'grupo': 'TI-40$i',
+          'total_alumnos': 28,
+          'periodo': 'Sep-Dic 2026',
+          'horario':
+              'Lun 08:00-09:40, Mié 10:00-11:40 (Laboratorio de cómputo 2)',
+          'salon_hoy': i == 2 ? 'B-305 (Aula magna del edificio B)' : '',
+        },
+    ]);
+  }
+  if (m(r'^/academico/profesores/[^/]+/clases-hoy$') && !harnessDatosLegacy) {
+    return _json([
+      {
+        'clase_id': kClaseId,
+        'clase_horario_id': 'ch-1',
+        'materia_nombre': kMateriaLarga,
+        'grupo_codigo': 'TI-401',
+        'hora_inicio': '08:00',
+        'hora_fin': '09:40',
+        'salon_fijo_nombre': 'Laboratorio de cómputo 2',
+      },
+      {
+        'clase_id': 'clase-2',
+        'clase_horario_id': 'ch-2',
+        'materia_nombre': 'Bases de Datos',
+        'grupo_codigo': 'TI-402',
+        'hora_inicio': '10:00',
+        'hora_fin': '11:40',
+      },
+    ]);
+  }
+  if (m(r'^/salones/profesor/[^/]+/activas$') && !harnessDatosLegacy) {
+    return _json([
+      {
+        'id': 'res-1',
+        'clase_id': kClaseId,
+        'estado': 'en_curso',
+        'salon_numero': 'B-204',
+        'salon_nombre': 'Laboratorio de cómputo 2',
+      },
+    ]);
+  }
+  if (m(r'^/salones/estado$') && !harnessDatosLegacy) {
+    return _json([
+      for (var i = 1; i <= 3; i++)
+        {
+          'id': 'sal-$i',
+          'numero': 'B-20$i',
+          'nombre': 'Laboratorio de cómputo número $i',
+          'edificio': 'Edificio B',
+          'ocupado': i == 2,
+          'disponible': i != 2,
+        },
+    ]);
+  }
+  if (m(r'^/anuncios/profesor/[^/]+$') && !harnessDatosLegacy) {
+    return _json([
+      for (var i = 1; i <= 3; i++)
+        {
+          'id': 'an-p$i',
+          'profesor_id': kProfesorId,
+          'materia_id': 'mat-1',
+          'clase_id': kClaseId,
+          'grupo': 'TI-401',
+          'materia_nombre': kMateriaLarga,
+          'titulo': 'Aviso del profesor número $i con un título bastante largo',
+          'mensaje': 'Mensaje de ejemplo del aviso del profesor.',
+          'tipo': i.isEven ? 'tarea' : 'examen',
+          'total_leidos': 14,
+          'fecha_creacion': '2026-11-26T10:00:00Z',
+          'updated_at': '2026-11-26T10:00:00Z',
+        },
+    ]);
+  }
+  if (m(r'^/academico/clases/[^/]+/temas$') && !harnessDatosLegacy) {
+    return _json([
+      {
+        'id': 't-1',
+        'fecha': '2026-11-03',
+        'unidad': 1,
+        'tema': 'Introducción a Flutter y arquitectura de widgets'
+      },
+      {
+        'id': 't-2',
+        'fecha': '2026-11-10',
+        'unidad': 2,
+        'tema': 'Manejo de estado'
+      },
+    ]);
+  }
+  if (m(r'^/justificantes/profesor/[^/]+/aprobados$') && !harnessDatosLegacy) {
     return _json(_justificantes);
   }
   if (m(r'^/anuncios/alumno/[^/]+$')) {
@@ -374,7 +480,7 @@ Future<http.Response> harnessHandler(http.Request req) async {
       },
     ]);
   }
-  if (m(r'^/noticias$') && !harnessNoticiasVacias) {
+  if (m(r'^/noticias$') && !harnessDatosLegacy) {
     return _json([
       for (var i = 1; i <= 3; i++)
         {
@@ -534,6 +640,7 @@ List<HarnessScreen> harnessScreens() => [
         ),
       ),
       ..._alumnoExtraScreens(),
+      ..._profesorExtraScreens(),
       HarnessScreen(
         'QR del alumno (QRScreen)',
         'alumno',
@@ -897,5 +1004,96 @@ List<HarnessScreen> _alumnoExtraScreens() => [
         'Alumno: Avisos pantalla completa (NotificacionesScreen)',
         'alumno',
         () => const NotificacionesScreen(userId: kAlumnoId),
+      ),
+    ];
+
+/// Pantallas adicionales del rol Profesor (pestañas, panel de clase y módulos).
+List<HarnessScreen> _profesorExtraScreens() => [
+      for (final (i, n) in [
+        (1, 'Clases'),
+        (2, 'Justificantes'),
+        (3, 'Avisos'),
+        (4, 'Más')
+      ])
+        HarnessScreen(
+          'Profesor: pestaña $n',
+          'profesor',
+          () => ProfesorShell(
+              userId: kProfesorId, nombre: 'Ana Estrada', initialIndex: i),
+        ),
+      HarnessScreen(
+        'Profesor: Grupos de la materia (GruposScreen)',
+        'profesor',
+        () => const GruposScreen(
+            materiaId: 'mat-1', materiaNombre: kMateriaLarga),
+      ),
+      for (final (i, n) in [
+        (0, 'Asistencia'),
+        (1, 'Temas'),
+        (2, 'Calificaciones'),
+        (3, 'Alumnos'),
+        (4, 'Justificantes')
+      ])
+        HarnessScreen(
+          'Profesor: panel de clase, pestaña $n',
+          'profesor',
+          () => ClasePanelScreen(
+            claseId: kClaseId,
+            materiaNombre: kMateriaLarga,
+            grupo: 'TI-401',
+            materiaId: 'mat-1',
+            initialTab: i,
+          ),
+        ),
+      HarnessScreen(
+        'Profesor: Mis avisos pantalla completa (AvisosProfesorScreen)',
+        'profesor',
+        () => const AvisosProfesorScreen(
+          profesorId: kProfesorId,
+          nombreProfesor: 'Ana Estrada',
+          materias: [
+            {'id': 'mat-1', 'nombre': kMateriaLarga},
+          ],
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Crear aviso (CrearAnuncioScreen)',
+        'profesor',
+        () => const CrearAnuncioScreen(
+          profesorId: kProfesorId,
+          nombreProfesor: 'Ana Estrada',
+          materias: [
+            {'id': 'mat-1', 'nombre': kMateriaLarga},
+          ],
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Solicitar salón (PedirSalonScreen)',
+        'profesor',
+        () => const PedirSalonScreen(
+          profesorId: kProfesorId,
+          nombreProfesor: 'Ana Estrada',
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Detalle de asistencia de un alumno',
+        'profesor',
+        () => const DetalleAsistenciaAlumnoScreen(
+          userId: 'a1',
+          alumnoNombre: 'María Fernanda López Hernández',
+          materiaId: kClaseId,
+          materiaNombre: kMateriaLarga,
+          grupo: 'TI-401',
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Predicción de un alumno (PrediccionAlumnoScreen)',
+        'profesor',
+        () => const PrediccionAlumnoScreen(
+          alumnoId: 'a1',
+          nombreAlumno: 'María Fernanda López Hernández',
+          matricula: '2021000123',
+          claseId: kClaseId,
+        ),
       ),
     ];

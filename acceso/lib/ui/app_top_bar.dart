@@ -31,7 +31,11 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.trailing = const [],
     this.leading,
     this.automaticallyImplyLeading = true,
+    this.bottom,
   });
+
+  /// Pestañas u otro widget bajo la barra (p. ej. TabBar).
+  final PreferredSizeWidget? bottom;
 
   static const int maxVisibleActions = 2;
 
@@ -46,7 +50,8 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize =>
-      Size.fromHeight(subtitle == null ? kToolbarHeight : 72);
+      Size.fromHeight((subtitle == null ? kToolbarHeight : 72) +
+          (bottom?.preferredSize.height ?? 0));
 
   Widget _icon(AppAction a) => a.badge > 0
       ? Badge(
@@ -65,7 +70,8 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       automaticallyImplyLeading: automaticallyImplyLeading,
       leading: leading,
-      toolbarHeight: preferredSize.height,
+      toolbarHeight: subtitle == null ? kToolbarHeight : 72,
+      bottom: bottom,
       title: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
         child: Column(

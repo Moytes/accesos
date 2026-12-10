@@ -61,11 +61,11 @@ void main() {
   tearDownAll(() => goldenFileComparator = originalComparator);
 
   setUp(() {
-    harnessNoticiasVacias = true;
+    harnessDatosLegacy = true;
     setUpHarnessServices();
   });
   tearDown(() {
-    harnessNoticiasVacias = false;
+    harnessDatosLegacy = false;
     tearDownHarnessServices();
   });
 

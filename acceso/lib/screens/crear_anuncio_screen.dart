@@ -61,7 +61,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
     _materias = widget.materias
         .map((m) => {
               'id': m['id']?.toString() ?? '',
-              'nombre': (m['nombre'] ?? m['nom_mat'] ?? 'Sin nombre').toString(),
+              'nombre':
+                  (m['nombre'] ?? m['nom_mat'] ?? 'Sin nombre').toString(),
             })
         .where((m) => (m['id'] as String).isNotEmpty)
         .toList();
@@ -80,7 +81,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         (existente?['clase_id'] ?? widget.initialClaseId)?.toString();
     final initGrupo = (existente?['grupo'] ?? widget.initialGrupo)?.toString();
     final initMateriaNombre =
-        (existente?['materia_nombre'] ?? widget.initialMateriaNombre)?.toString();
+        (existente?['materia_nombre'] ?? widget.initialMateriaNombre)
+            ?.toString();
 
     if (initMateriaId != null && initMateriaId.isNotEmpty ||
         initClaseId != null && initClaseId.isNotEmpty) {
@@ -105,9 +107,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         _materias = [
           {
             'id': initMateriaId,
-            'nombre': (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
-                ? initMateriaNombre
-                : 'Materia seleccionada',
+            'nombre':
+                (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
+                    ? initMateriaNombre
+                    : 'Materia seleccionada',
           }
         ];
       }
@@ -122,9 +125,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       final selected = match ??
           {
             'id': initMateriaId,
-            'nombre': (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
-                ? initMateriaNombre
-                : 'Materia seleccionada',
+            'nombre':
+                (initMateriaNombre != null && initMateriaNombre.isNotEmpty)
+                    ? initMateriaNombre
+                    : 'Materia seleccionada',
           };
       if (match == null) {
         _materias = [..._materias, selected];
@@ -133,8 +137,9 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
         selected,
         preselectGrupo:
             (initGrupo != null && initGrupo.isNotEmpty) ? initGrupo : null,
-        preselectClaseId:
-            (initClaseId != null && initClaseId.isNotEmpty) ? initClaseId : null,
+        preselectClaseId: (initClaseId != null && initClaseId.isNotEmpty)
+            ? initClaseId
+            : null,
       );
     } else if (initClaseId != null && initClaseId.isNotEmpty) {
       _claseIdSeleccionada = initClaseId;
@@ -188,10 +193,9 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
 
     setState(() {
       _grupos = normalizedGrupos;
-      _claseIdSeleccionada =
-          (resolvedClase != null && resolvedClase.isNotEmpty)
-              ? resolvedClase
-              : null;
+      _claseIdSeleccionada = (resolvedClase != null && resolvedClase.isNotEmpty)
+          ? resolvedClase
+          : null;
       _loadingGrupos = false;
     });
   }
@@ -349,10 +353,10 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       final nombreProfesor = widget.nombreProfesor ?? 'Profesor';
       final materiaNombre = _todasLasMaterias
           ? (_materias.firstWhere(
-                  (m) => m['id'] == materiaId,
-                  orElse: () => {'nombre': 'tu materia'},
-                )['nombre'] ??
-                'tu materia')
+                    (m) => m['id'] == materiaId,
+                    orElse: () => {'nombre': 'tu materia'},
+                  )['nombre'] ??
+                  'tu materia')
               .toString()
           : (_materiaSeleccionada?['nombre'] ??
                   widget.initialMateriaNombre ??
@@ -360,7 +364,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
               .toString();
 
       final meta = AnuncioHelper.metaFor(_tipo);
-      final tituloNotificacion = '${meta.shortLabel}: ${_tituloCtrl.text.trim()}';
+      final tituloNotificacion =
+          '${meta.shortLabel}: ${_tituloCtrl.text.trim()}';
       var cuerpoNotificacion =
           '$nombreProfesor publicó un aviso (${meta.label}) en $materiaNombre';
       if (grupo != null && grupo.isNotEmpty) {
@@ -423,8 +428,7 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
                 const SizedBox(height: 22),
                 _buildSectionLabel('2. Destinatarios'),
                 const SizedBox(height: 10),
-                if (!_isEditMode && _materias.isNotEmpty)
-                  _buildAlcanceCard(),
+                if (!_isEditMode && _materias.isNotEmpty) _buildAlcanceCard(),
                 if (!_todasLasMaterias) ...[
                   if (!_isEditMode && _materias.isNotEmpty)
                     const SizedBox(height: 16),
@@ -483,7 +487,9 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
                     label: Text(
                       _isPublicando
                           ? 'Guardando...'
-                          : (_isEditMode ? 'Guardar cambios' : 'Publicar aviso'),
+                          : (_isEditMode
+                              ? 'Guardar cambios'
+                              : 'Publicar aviso'),
                       style: const TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
@@ -519,7 +525,8 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.class_outlined, color: AppColors.primaryDark, size: 20),
+          const Icon(Icons.class_outlined,
+              color: AppColors.primaryDark, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -547,8 +554,7 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
       builder: (context, constraints) {
         final cols = constraints.maxWidth >= 560 ? 4 : 2;
         const spacing = 10.0;
-        final itemWidth =
-            (constraints.maxWidth - spacing * (cols - 1)) / cols;
+        final itemWidth = (constraints.maxWidth - spacing * (cols - 1)) / cols;
 
         return Wrap(
           spacing: spacing,
@@ -612,11 +618,13 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
   }
 
   Widget _buildAlcanceCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    // Material (no Container decorado): los ListTile pintan tinta sobre él.
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        side: BorderSide(color: Colors.grey.shade300),
       ),
       child: Column(
         children: [
@@ -789,9 +797,11 @@ class _CrearAnuncioScreenState extends State<CrearAnuncioScreen> {
           children: [
             Text('1. Elige el tipo de aviso (Aviso, Tarea, Examen o Urgente).'),
             SizedBox(height: 8),
-            Text('2. Selecciona si aplica a todas tus materias, a una materia o a un grupo específico.'),
+            Text(
+                '2. Selecciona si aplica a todas tus materias, a una materia o a un grupo específico.'),
             SizedBox(height: 8),
-            Text('3. Podrás editar o eliminar cualquiera de tus avisos en todo momento.'),
+            Text(
+                '3. Podrás editar o eliminar cualquiera de tus avisos en todo momento.'),
           ],
         ),
         actions: [

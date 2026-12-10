@@ -8,7 +8,11 @@ class ResponsiveColumn<R> {
     required this.label,
     required this.cell,
     this.width = 96,
+    this.headerBuilder,
   });
+
+  /// Encabezado personalizado (p. ej. fecha tocable); por defecto, [label].
+  final WidgetBuilder? headerBuilder;
 
   final String label;
   final Widget Function(BuildContext context, R row) cell;
@@ -164,17 +168,19 @@ class _ResponsiveTableState<R> extends State<ResponsiveTable<R>> {
       return InkWell(onTap: () => widget.onCellTap!(row, c), child: content);
     }
 
-    Widget head(String label, double w) => SizedBox(
+    Widget head(ResponsiveColumn<R> col, double w) => SizedBox(
           width: w,
           height: headerH,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(label,
-                  style: Theme.of(context).textTheme.labelLarge,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
+              child: col.headerBuilder != null
+                  ? col.headerBuilder!(context)
+                  : Text(col.label,
+                      style: Theme.of(context).textTheme.labelLarge,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
             ),
           ),
         );
@@ -199,7 +205,7 @@ class _ResponsiveTableState<R> extends State<ResponsiveTable<R>> {
                 children: [
                   Container(
                     color: scheme.surfaceContainer,
-                    child: head(cols.first.label, firstW),
+                    child: head(cols.first, firstW),
                   ),
                   Expanded(
                     child: ListView.builder(
@@ -229,7 +235,7 @@ class _ResponsiveTableState<R> extends State<ResponsiveTable<R>> {
                       color: scheme.surfaceContainer,
                       child: Row(children: [
                         for (var c = 1; c < cols.length; c++)
-                          head(cols[c].label, cols[c].width),
+                          head(cols[c], cols[c].width),
                       ]),
                     ),
                     Expanded(

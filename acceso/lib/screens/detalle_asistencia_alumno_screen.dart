@@ -214,7 +214,8 @@ class _DetalleAsistenciaAlumnoScreenState
                       children: [
                         _statTile('Presentes', presentes, AppColors.success),
                         const SizedBox(width: 8),
-                        _statTile('Justif.', justificados, AppColors.accentBlue),
+                        _statTile(
+                            'Justif.', justificados, AppColors.accentBlue),
                         const SizedBox(width: 8),
                         _statTile('Retardos', retardos, AppColors.warning),
                         const SizedBox(width: 8),
@@ -256,7 +257,7 @@ class _DetalleAsistenciaAlumnoScreenState
                           color: Colors.white,
                           child: ListTile(
                             leading: CircleAvatar(
-                              backgroundColor: c.withOpacity(0.15),
+                              backgroundColor: c.withValues(alpha: 0.15),
                               child: Icon(Icons.event_note, color: c, size: 20),
                             ),
                             title: Text(

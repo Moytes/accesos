@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 import 'dart:math';
 import '../service/api_service.dart';
 
@@ -7,12 +8,12 @@ class AttendancePredictor {
   final int inputSize;
   final int hiddenSize;
   final int outputSize;
-  
+
   late List<List<double>> weightsInputHidden;
   late List<double> biasHidden;
   late List<List<double>> weightsHiddenOutput;
   late List<double> biasOutput;
-  
+
   final double learningRate;
   final Random _random = Random(42);
 
@@ -31,12 +32,14 @@ class AttendancePredictor {
 
     weightsInputHidden = List.generate(
       inputSize,
-      (_) => List.generate(hiddenSize, (_) => (_random.nextDouble() * 2 - 1) * limitIH),
+      (_) => List.generate(
+          hiddenSize, (_) => (_random.nextDouble() * 2 - 1) * limitIH),
     );
     biasHidden = List.generate(hiddenSize, (_) => 0.0);
     weightsHiddenOutput = List.generate(
       hiddenSize,
-      (_) => List.generate(outputSize, (_) => (_random.nextDouble() * 2 - 1) * limitHO),
+      (_) => List.generate(
+          outputSize, (_) => (_random.nextDouble() * 2 - 1) * limitHO),
     );
     biasOutput = List.generate(outputSize, (_) => 0.0);
   }
@@ -71,7 +74,8 @@ class AttendancePredictor {
     };
   }
 
-  double train(List<List<double>> inputs, List<double> targets, {int epochs = 100}) {
+  double train(List<List<double>> inputs, List<double> targets,
+      {int epochs = 100}) {
     double totalError = 0;
 
     for (int epoch = 0; epoch < epochs; epoch++) {
@@ -91,17 +95,21 @@ class AttendancePredictor {
         double outputDelta = error * _sigmoidDerivative(output[0]);
 
         List<double> hiddenDelta = List.generate(hiddenSize, (j) {
-          return outputDelta * weightsHiddenOutput[j][0] * _reluDerivative(hiddenOutput[j]);
+          return outputDelta *
+              weightsHiddenOutput[j][0] *
+              _reluDerivative(hiddenOutput[j]);
         });
 
         for (int j = 0; j < hiddenSize; j++) {
-          weightsHiddenOutput[j][0] += learningRate * outputDelta * hiddenOutput[j];
+          weightsHiddenOutput[j][0] +=
+              learningRate * outputDelta * hiddenOutput[j];
         }
         biasOutput[0] += learningRate * outputDelta;
 
         for (int i = 0; i < inputSize; i++) {
           for (int j = 0; j < hiddenSize; j++) {
-            weightsInputHidden[i][j] += learningRate * hiddenDelta[j] * input[i];
+            weightsInputHidden[i][j] +=
+                learningRate * hiddenDelta[j] * input[i];
           }
         }
         for (int j = 0; j < hiddenSize; j++) {
@@ -121,11 +129,11 @@ class AttendancePredictor {
   static List<double> prepareInput(List<String> asistencias) {
     List<double> input = [];
     int startIndex = asistencias.length > 7 ? asistencias.length - 7 : 0;
-    
+
     for (int i = 0; i < 7 - (asistencias.length - startIndex); i++) {
       input.add(0.5);
     }
-    
+
     for (int i = startIndex; i < asistencias.length; i++) {
       String estado = asistencias[i].toLowerCase();
       if (estado == 'presente') {
@@ -136,21 +144,21 @@ class AttendancePredictor {
         input.add(0.5);
       }
     }
-    
+
     return input;
   }
 
   static Map<String, dynamic> prepareTrainingData(List<String> asistencias) {
     List<List<double>> inputs = [];
     List<double> targets = [];
-    
+
     if (asistencias.length < 8) {
       return {'inputs': inputs, 'targets': targets};
     }
-    
+
     for (int i = 0; i <= asistencias.length - 8; i++) {
       List<double> input = [];
-      
+
       for (int j = i; j < i + 7; j++) {
         String estado = asistencias[j].toLowerCase();
         if (estado == 'presente') {
@@ -161,12 +169,12 @@ class AttendancePredictor {
           input.add(0.5);
         }
       }
-      
+
       String targetEstado = asistencias[i + 7].toLowerCase();
       targets.add(targetEstado == 'presente' ? 1.0 : 0.0);
       inputs.add(input);
     }
-    
+
     return {'inputs': inputs, 'targets': targets};
   }
 }
@@ -196,11 +204,11 @@ class PrediccionAlumnoScreen extends StatefulWidget {
 class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   final ApiService _apiService = ApiService();
   late AttendancePredictor _predictor;
-  
+
   Map<String, dynamic>? _datosPrediccion;
   bool _isLoadingData = true;
   String? _errorMessage;
-  
+
   double _prediccion = 0.0;
   bool _isCalculating = false;
   bool _hasCalculated = false;
@@ -220,10 +228,10 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
     try {
       final datos = await _apiService.getDatosPrediccionAlumno(
-        widget.alumnoId, 
+        widget.alumnoId,
         widget.claseId,
       );
-      
+
       if (datos['success'] == true) {
         setState(() {
           _datosPrediccion = datos;
@@ -247,14 +255,15 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
   Future<void> _calcularPrediccion() async {
     if (_datosPrediccion == null) return;
-    
+
     setState(() {
       _isCalculating = true;
     });
 
     try {
-      List<String> asistencias = List<String>.from(_datosPrediccion!['asistencias'] ?? []);
-      
+      List<String> asistencias =
+          List<String>.from(_datosPrediccion!['asistencias'] ?? []);
+
       var trainingData = AttendancePredictor.prepareTrainingData(asistencias);
       List<List<double>> inputs = trainingData['inputs'];
       List<double> targets = trainingData['targets'];
@@ -262,8 +271,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       if (inputs.isEmpty) {
         // Si no hay suficientes datos, usar el porcentaje de asistencia
         final estadisticas = _datosPrediccion!['estadisticas'];
-        final porcentaje = (estadisticas?['porcentajeAsistencia'] ?? 0.0) as double;
-        
+        final porcentaje =
+            (estadisticas?['porcentajeAsistencia'] ?? 0.0) as double;
+
         setState(() {
           _prediccion = porcentaje / 100;
           _isCalculating = false;
@@ -279,7 +289,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       }
 
       // Hacer predicción
-      List<double> inputPrediccion = AttendancePredictor.prepareInput(asistencias);
+      List<double> inputPrediccion =
+          AttendancePredictor.prepareInput(asistencias);
       double prediccion = _predictor.predict(inputPrediccion);
 
       setState(() {
@@ -287,7 +298,6 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         _isCalculating = false;
         _hasCalculated = true;
       });
-      
     } catch (e) {
       setState(() {
         _isCalculating = false;
@@ -321,7 +331,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(color: Color(0xFF4A9FD8)),
+          CircularProgressIndicator(color: AppColors.skyBlue),
           SizedBox(height: 16),
           Text(
             'Cargando datos...',
@@ -352,7 +362,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               icon: const Icon(Icons.refresh),
               label: const Text('Reintentar'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4A9FD8),
+                backgroundColor: AppColors.skyBlue,
                 foregroundColor: Colors.white,
               ),
             ),
@@ -364,10 +374,11 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
   Widget _buildContent() {
     final estadisticas = _datosPrediccion?['estadisticas'] ?? {};
-    final patronSemanal = _datosPrediccion?['patronSemanal'] as Map<String, dynamic>? ?? {};
+    final patronSemanal =
+        _datosPrediccion?['patronSemanal'] as Map<String, dynamic>? ?? {};
     final fechas = _datosPrediccion?['fechas'] as List? ?? [];
     final asistencias = _datosPrediccion?['asistencias'] as List? ?? [];
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -376,19 +387,19 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           // Info del alumno
           _buildAlumnoCard(estadisticas),
           const SizedBox(height: 20),
-          
+
           // Predicción principal
           _buildPrediccionCard(),
           const SizedBox(height: 20),
-          
+
           // Estadísticas
           _buildEstadisticasCard(estadisticas),
           const SizedBox(height: 20),
-          
+
           // Patrón semanal
           if (patronSemanal.isNotEmpty) _buildPatronSemanalCard(patronSemanal),
           if (patronSemanal.isNotEmpty) const SizedBox(height: 20),
-          
+
           // Historial reciente
           if (fechas.isNotEmpty) _buildHistorialCard(fechas, asistencias),
         ],
@@ -398,7 +409,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
   Widget _buildAlumnoCard(Map<String, dynamic> estadisticas) {
     final porcentaje = (estadisticas['porcentajeAsistencia'] ?? 0.0) as double;
-    
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -408,7 +419,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF4A9FD8).withOpacity(0.3),
+            color: AppColors.skyBlue.withValues(alpha: 0.3),
             blurRadius: 15,
             offset: const Offset(0, 5),
           ),
@@ -420,13 +431,13 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             width: 60,
             height: 60,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: Center(
               child: Text(
-                widget.nombreAlumno.isNotEmpty 
-                    ? widget.nombreAlumno[0].toUpperCase() 
+                widget.nombreAlumno.isNotEmpty
+                    ? widget.nombreAlumno[0].toUpperCase()
                     : '?',
                 style: const TextStyle(
                   color: Colors.white,
@@ -453,7 +464,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                 Text(
                   'Matrícula: ${widget.matricula}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                 ),
@@ -490,7 +501,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         child: const Center(
           child: Column(
             children: [
-              CircularProgressIndicator(color: Color(0xFF4A9FD8)),
+              CircularProgressIndicator(color: AppColors.skyBlue),
               SizedBox(height: 16),
               Text(
                 'Calculando predicción...',
@@ -520,14 +531,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
     Color colorPrediccion = _getColorPorPorcentaje(_prediccion * 100);
     String textoPrediccion = _getTextoPrediccion(_prediccion);
-    
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            colorPrediccion.withOpacity(0.3),
-            colorPrediccion.withOpacity(0.1),
+            colorPrediccion.withValues(alpha: 0.3),
+            colorPrediccion.withValues(alpha: 0.1),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
@@ -551,7 +562,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             ],
           ),
           const SizedBox(height: 30),
-          
+
           // Círculo de predicción grande
           Stack(
             alignment: Alignment.center,
@@ -562,7 +573,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                 child: CircularProgressIndicator(
                   value: _prediccion,
                   strokeWidth: 12,
-                  backgroundColor: Colors.white.withOpacity(0.1),
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
                   valueColor: AlwaysStoppedAnimation<Color>(colorPrediccion),
                 ),
               ),
@@ -579,7 +590,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                   Text(
                     'probabilidad',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                       fontSize: 14,
                     ),
                   ),
@@ -587,9 +598,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 24),
-          
+
           // Texto de predicción
           Text(
             textoPrediccion,
@@ -600,19 +611,20 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          
+
           const SizedBox(height: 20),
-          
+
           // Recomendación
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
-                const Icon(Icons.lightbulb_outline, color: Colors.amber, size: 24),
+                const Icon(Icons.lightbulb_outline,
+                    color: Colors.amber, size: 24),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -635,7 +647,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     final rachaActual = estadisticas['rachaActual'] ?? 0;
     final mejorRacha = estadisticas['mejorRacha'] ?? 0;
     final tendencia = estadisticas['tendencia'] ?? 'Sin datos';
-    
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -647,7 +659,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.bar_chart, color: Color(0xFF4A9FD8), size: 24),
+              Icon(Icons.bar_chart, color: AppColors.skyBlue, size: 24),
               SizedBox(width: 8),
               Text(
                 'Estadísticas',
@@ -662,17 +674,32 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(child: _buildStatItem('Presentes', totalPresentes.toString(), Colors.green, Icons.check_circle)),
-              Expanded(child: _buildStatItem('Faltas', totalFaltas.toString(), Colors.red, Icons.cancel)),
-              Expanded(child: _buildStatItem('Total', totalClases.toString(), Colors.blue, Icons.calendar_today)),
+              Expanded(
+                  child: _buildStatItem('Presentes', totalPresentes.toString(),
+                      Colors.green, Icons.check_circle)),
+              Expanded(
+                  child: _buildStatItem('Faltas', totalFaltas.toString(),
+                      Colors.red, Icons.cancel)),
+              Expanded(
+                  child: _buildStatItem('Total', totalClases.toString(),
+                      Colors.blue, Icons.calendar_today)),
             ],
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _buildStatItem('Racha', _formatRacha(rachaActual), rachaActual >= 0 ? Colors.green : Colors.red, Icons.local_fire_department)),
-              Expanded(child: _buildStatItem('Mejor', '$mejorRacha días', Colors.amber, Icons.emoji_events)),
-              Expanded(child: _buildStatItem('Tendencia', tendencia, _getTendenciaColor(tendencia), Icons.trending_up)),
+              Expanded(
+                  child: _buildStatItem(
+                      'Racha',
+                      _formatRacha(rachaActual),
+                      rachaActual >= 0 ? Colors.green : Colors.red,
+                      Icons.local_fire_department)),
+              Expanded(
+                  child: _buildStatItem('Mejor', '$mejorRacha días',
+                      Colors.amber, Icons.emoji_events)),
+              Expanded(
+                  child: _buildStatItem('Tendencia', tendencia,
+                      _getTendenciaColor(tendencia), Icons.trending_up)),
             ],
           ),
         ],
@@ -680,14 +707,15 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     );
   }
 
-  Widget _buildStatItem(String label, String value, Color color, IconData icon) {
+  Widget _buildStatItem(
+      String label, String value, Color color, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         children: [
@@ -695,14 +723,16 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           const SizedBox(height: 8),
           Text(
             value,
-            style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: color, fontSize: 14, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
             label,
-            style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 11),
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
             textAlign: TextAlign.center,
           ),
         ],
@@ -722,11 +752,15 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.calendar_view_week, color: Color(0xFF4A9FD8), size: 24),
+              Icon(Icons.calendar_view_week,
+                  color: AppColors.skyBlue, size: 24),
               SizedBox(width: 8),
               Text(
                 'Patrón Semanal',
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -746,7 +780,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         children: [
           SizedBox(
             width: 80,
-            child: Text(dia, style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
+            child: Text(dia,
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.8), fontSize: 13)),
           ),
           Expanded(
             child: Stack(
@@ -754,7 +790,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                 Container(
                   height: 24,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
@@ -766,7 +802,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                       gradient: LinearGradient(
                         colors: [
                           _getColorPorPorcentaje(porcentaje),
-                          _getColorPorPorcentaje(porcentaje).withOpacity(0.7),
+                          _getColorPorPorcentaje(porcentaje)
+                              .withValues(alpha: 0.7),
                         ],
                       ),
                       borderRadius: BorderRadius.circular(12),
@@ -795,7 +832,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
   Widget _buildHistorialCard(List fechas, List asistencias) {
     int totalMostrar = fechas.length > 14 ? 14 : fechas.length;
-    
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -807,11 +844,14 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.history, color: Color(0xFF4A9FD8), size: 24),
+              Icon(Icons.history, color: AppColors.skyBlue, size: 24),
               SizedBox(width: 8),
               Text(
                 'Historial Reciente',
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -822,7 +862,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
             children: List.generate(totalMostrar, (index) {
               int reverseIndex = fechas.length - 1 - index;
               return _buildHistorialItem(
-                fechas[reverseIndex].toString(), 
+                fechas[reverseIndex].toString(),
                 asistencias[reverseIndex].toString(),
               );
             }),
@@ -835,7 +875,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   Widget _buildHistorialItem(String fecha, String estado) {
     Color color;
     IconData icon;
-    
+
     switch (estado.toLowerCase()) {
       case 'presente':
         color = Colors.green;
@@ -861,7 +901,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color, width: 1),
       ),
@@ -872,7 +912,8 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
           const SizedBox(width: 4),
           Text(
             fechaFormateada,
-            style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: color, fontSize: 12, fontWeight: FontWeight.bold),
           ),
         ],
       ),
