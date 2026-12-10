@@ -40,12 +40,13 @@ void main() {
       await runIgnoringFlutterErrors(() async {
         await tester.pumpWidget(harnessApp(screen.build()));
         await pumpFrames(tester);
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/antes/$nombre.png'),
-        );
-        await unmountTree(tester);
       });
+      // La comparación va FUERA del wrapper: un fallo de golden debe fallar.
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/antes/$nombre.png'),
+      );
+      await runIgnoringFlutterErrors(() => unmountTree(tester));
     });
   });
 }

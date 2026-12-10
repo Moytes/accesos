@@ -12,6 +12,7 @@ import 'service/api_service.dart';
 import 'service/connectivity_service.dart';
 import 'service/session_service.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
 
 // ─── HANDLER PARA NOTIFICACIONES EN BACKGROUND (solo cuando ENABLE_PUSH=true) ─
 @pragma('vm:entry-point')
@@ -332,14 +333,7 @@ class _MyAppState extends State<MyApp> {
       title: 'Control+',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.primary,
-          primary: AppColors.primaryDark,
-        ),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-      ),
+      theme: AppTheme.light(),
       routes: {
         '/notificaciones': (context) => FutureBuilder<SharedPreferences>(
               future: SharedPreferences.getInstance(),

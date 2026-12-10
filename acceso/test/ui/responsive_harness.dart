@@ -29,7 +29,7 @@ import 'package:acceso/screens/tutor_screen.dart';
 import 'package:acceso/service/api_client.dart';
 import 'package:acceso/service/offline_cache_service.dart';
 import 'package:acceso/service/offline_sync_queue_service.dart';
-import 'package:acceso/theme/app_colors.dart';
+import 'package:acceso/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -407,14 +407,7 @@ List<HarnessScreen> harnessScreens() => [
 /// MaterialApp equivalente al de main.dart (tema + localización es-MX).
 Widget harnessApp(Widget home) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.primary,
-          primary: AppColors.primaryDark,
-        ),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-      ),
+      theme: AppTheme.light(),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

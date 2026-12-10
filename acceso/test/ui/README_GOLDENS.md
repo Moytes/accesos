@@ -25,10 +25,17 @@ desbordes se sobreestiman.
 
 ## Tolerancia de los goldens de línea base
 Algunas pantallas muestran la fecha de hoy (`DateTime.now()`), que cambia el ancho del texto
-incluso con Ahem. El comparador acepta hasta 1 % de píxeles distintos (`kGoldenTolerance`);
+incluso con Ahem. El comparador acepta hasta 0.1 % de píxeles distintos (`kGoldenTolerance`) e imprime `GOLDEN-DIFF archivo: x %` en cada comparación (no se pudo fijar la fecha: las pantallas usan `DateTime.now()` directo, que `withClock` del paquete `clock` no afecta);
 un cambio real de tema (colores, AppBar, espaciados) lo supera.
 
 ## Goldens "antes"
 No corren por defecto (skip por tag), por lo que no fallarán cuando Alumno/Profesor/Tutor
 cambien. Si se ejecutan a propósito tras el rediseño, fallarán o requerirán `--update-goldens`
 (es lo esperado: son el "antes").
+
+## Pendientes de aprobación (Fase 1)
+`test/ui/goldens/pendientes_aprobacion_fase1/` contiene, para los goldens de línea base que
+cambiaron con el tema central (Marketing, Psicólogo, SinAcceso), el `masterImage` (actual),
+`testImage` (nuevo), `isolatedDiff` y `maskedDiff`. Los goldens viejos NO se regeneraron:
+`goldens_baseline_test.dart` falla para esas 3 pantallas hasta que el usuario apruebe y se
+ejecute `flutter test --update-goldens test/ui/goldens_baseline_test.dart`.

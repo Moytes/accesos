@@ -11,7 +11,7 @@
 //
 // Nota: varias pantallas muestran la fecha de hoy (DateTime.now()). Con Ahem
 // cada carácter mide lo mismo, así que solo cambia el ancho del texto de la
-// fecha. Por eso el comparador tolera hasta 1 % de píxeles distintos; un
+// fecha. Por eso el comparador tolera hasta 0.1 % de píxeles distintos (y reporta el % exacto en cada comparación con "GOLDEN-DIFF"); un
 // cambio de tema (colores, AppBar, tipografía, espaciados) supera ese umbral.
 import 'dart:typed_data';
 
@@ -26,7 +26,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'responsive_harness.dart';
 
-const double kGoldenTolerance = 0.01; // fracción de píxeles distintos permitida
+const double kGoldenTolerance =
+    0.001; // 0.1 % // fracción de píxeles distintos permitida
 
 class _TolerantComparator extends LocalFileComparator {
   _TolerantComparator(super.testFile);
@@ -37,6 +38,9 @@ class _TolerantComparator extends LocalFileComparator {
       imageBytes,
       await getGoldenBytes(golden),
     );
+    // Reporta el % exacto de pÃ­xeles distintos en cada comparación.
+    debugPrint(
+        'GOLDEN-DIFF ${golden.pathSegments.last}: ${(result.diffPercent * 100).toStringAsFixed(4)} %');
     if (result.passed || result.diffPercent <= kGoldenTolerance) return true;
     final error = await generateFailureOutput(result, golden, basedir);
     throw FlutterError(error);
@@ -84,12 +88,13 @@ void main() {
       await runIgnoringFlutterErrors(() async {
         await tester.pumpWidget(harnessApp(build()));
         await pumpFrames(tester);
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/baseline/$nombre.png'),
-        );
-        await unmountTree(tester);
       });
+      // La comparación va FUERA del wrapper: un fallo de golden debe fallar.
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/baseline/$nombre.png'),
+      );
+      await runIgnoringFlutterErrors(() => unmountTree(tester));
     });
   });
 }
