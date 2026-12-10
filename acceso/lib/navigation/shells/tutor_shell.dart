@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../models/alumno_riesgo.dart';
+import '../../screens/alumnos_riesgo_screen.dart';
 import '../../screens/justificantes_tutor_screen.dart';
 import '../../screens/materias.dart';
 import '../../screens/noticias_screen.dart';
@@ -34,6 +36,7 @@ class TutorShell extends StatefulWidget {
 class _TutorShellState extends State<TutorShell> {
   final ApiService _api = ApiService();
   ApiResult<List<Map<String, dynamic>>>? _grupos; // null = cargando
+  ApiResult<List<AlumnoEnRiesgo>>? _alertas; // null = cargando
   int _pendientes = 0;
 
   @override
@@ -42,6 +45,13 @@ class _TutorShellState extends State<TutorShell> {
     SessionService().recordActivity();
     _cargarGrupos();
     _cargarPendientes();
+    _cargarAlertas();
+  }
+
+  Future<void> _cargarAlertas() async {
+    if (mounted) setState(() => _alertas = null);
+    final r = await _api.getAlertasFaltasTutorResult(widget.userId);
+    if (mounted) setState(() => _alertas = r);
   }
 
   Future<void> _cargarGrupos() async {
@@ -82,6 +92,7 @@ class _TutorShellState extends State<TutorShell> {
           onPressed: () {
             _cargarGrupos();
             _cargarPendientes();
+            _cargarAlertas();
           },
         ),
       ],
@@ -100,9 +111,12 @@ class _TutorShellState extends State<TutorShell> {
               nombre: widget.nombre ?? 'Tutor',
               grupos: grupos,
               pendientes: _pendientes,
+              alertas: _alertas,
+              onRetryAlertas: _cargarAlertas,
               onRefresh: () async {
                 await _cargarGrupos();
                 await _cargarPendientes();
+                await _cargarAlertas();
               },
             ),
           ),
@@ -266,8 +280,13 @@ class _TutorInicioTab extends StatelessWidget {
     required this.nombre,
     required this.grupos,
     required this.pendientes,
+    required this.alertas,
+    required this.onRetryAlertas,
     required this.onRefresh,
   });
+
+  final ApiResult<List<AlumnoEnRiesgo>>? alertas;
+  final VoidCallback onRetryAlertas;
 
   final Future<void> Function() onRefresh;
 
@@ -275,6 +294,14 @@ class _TutorInicioTab extends StatelessWidget {
   final String nombre;
   final List<Map<String, dynamic>> grupos;
   final int pendientes;
+
+  void _verTodos(BuildContext context) {
+    SessionService().recordActivity();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AlumnosRiesgoScreen(tutorId: userId)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -297,12 +324,24 @@ class _TutorInicioTab extends StatelessWidget {
             onTap: () => scope.select(1),
           ),
           KpiCard(
+            label: 'Alumnos en riesgo',
+            value: alertas?.data == null ? '–' : '${alertas!.data!.length}',
+            icon: Icons.warning_amber_rounded,
+            onTap: () => _verTodos(context),
+          ),
+          KpiCard(
             label: 'Justificantes pendientes',
             value: '$pendientes',
             icon: Icons.description,
             onTap: () => scope.select(2),
           ),
         ]),
+        const SizedBox(height: AppSpacing.md),
+        _AlertasFaltasSection(
+          alertas: alertas,
+          onRetry: onRetryAlertas,
+          onVerTodos: () => _verTodos(context),
+        ),
         const SizedBox(height: AppSpacing.md),
         const SectionHeader(title: 'Accesos rápidos'),
         ShellQuickLinks(links: [
@@ -324,6 +363,78 @@ class _TutorInicioTab extends StatelessWidget {
             onTap: () => tutorDescargarListaOficial(context, grupos),
           ),
         ]),
+      ],
+    );
+  }
+}
+
+/// Alumnos con asistencia menor al umbral: hasta 5 filas + "Ver todos".
+/// Solo lectura; cada fila abre la ficha del alumno.
+class _AlertasFaltasSection extends StatelessWidget {
+  const _AlertasFaltasSection({
+    required this.alertas,
+    required this.onRetry,
+    required this.onVerTodos,
+  });
+
+  static const int maxVisibles = 5;
+
+  final ApiResult<List<AlumnoEnRiesgo>>? alertas;
+  final VoidCallback onRetry;
+  final VoidCallback onVerTodos;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = alertas?.data;
+    final conDatos =
+        alertas != null && alertas!.isSuccess && (data ?? []).isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Asistencia menor a 80 %',
+          actionLabel: conDatos ? 'Ver todos' : null,
+          onAction: conDatos ? onVerTodos : null,
+        ),
+        if (!conDatos)
+          // Carga / vacío / error: AsyncView necesita altura acotada.
+          Card(
+            child: SizedBox(
+              // Alto acotado para AsyncView; escala con el tamaño de texto.
+              height: (alertas == null ? 180.0 : 300.0) *
+                  MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 3.0),
+              child: AsyncView<List<AlumnoEnRiesgo>>(
+                result: alertas,
+                onRetry: onRetry,
+                skeletonRows: 3,
+                emptyIcon: Icons.verified_outlined,
+                emptyTitle: 'Sin alumnos en riesgo',
+                emptyMessage: 'Todos tus alumnos tienen 80 % o más.',
+                builder: (_, __) => const SizedBox.shrink(),
+              ),
+            ),
+          )
+        else ...[
+          if (alertas!.fromCache)
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Text('Sin conexión: mostrando datos guardados.'),
+            ),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < data!.length && i < maxVisibles; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  AlumnoRiesgoTile(
+                    alumno: data[i],
+                    onTap: () => abrirFichaAlumnoEnRiesgo(context, data[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

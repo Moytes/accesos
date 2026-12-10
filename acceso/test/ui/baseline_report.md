@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 615. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
+**Combinaciones: 690. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -52,11 +52,16 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Profesor: Solicitar salón (PedirSalonScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Detalle de asistencia de un alumno | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: pestaña Grupos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: pestaña Más | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: Materias del grupo (MateriasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: Ficha del alumno en solo lectura | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Temas por fecha (TemasClaseScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | QR del alumno (QRScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 
 ## Hallazgos únicos por pantalla (peor caso)
@@ -201,6 +206,10 @@ Sin desbordes en 15 combinaciones.
 
 Sin desbordes en 15 combinaciones.
 
+### Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
 ### Tutor: pestaña Grupos (rol: tutor)
 
 Sin desbordes en 15 combinaciones.
@@ -218,6 +227,22 @@ Sin desbordes en 15 combinaciones.
 Sin desbordes en 15 combinaciones.
 
 ### Tutor: Ficha del alumno en solo lectura (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Detalle de aviso (AnuncioDetalleScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Calificaciones de la clase (CalificacionesClaseScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Temas por fecha (TemasClaseScreen) (rol: profesor)
+
+Sin desbordes en 15 combinaciones.
+
+### Profesor: Alumnos de la materia (AlumnosMateriaScreen) (rol: profesor)
 
 Sin desbordes en 15 combinaciones.
 
@@ -754,6 +779,21 @@ Sin desbordes en 15 combinaciones.
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.0 | OK |  |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 1.3 | OK |  |
 | Profesor: Predicción de un alumno (PrediccionAlumnoScreen) | 1024x768 | 2.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 320x568 | 1.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 320x568 | 1.3 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 320x568 | 2.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 360x800 | 1.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 360x800 | 1.3 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 360x800 | 2.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 412x915 | 1.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 412x915 | 1.3 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 412x915 | 2.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 600x960 | 1.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 600x960 | 1.3 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 600x960 | 2.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 1024x768 | 1.0 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 1024x768 | 1.3 | OK |  |
+| Tutor: Alumnos en riesgo (AlumnosRiesgoScreen) | 1024x768 | 2.0 | OK |  |
 | Tutor: pestaña Grupos | 320x568 | 1.0 | OK |  |
 | Tutor: pestaña Grupos | 320x568 | 1.3 | OK |  |
 | Tutor: pestaña Grupos | 320x568 | 2.0 | OK |  |
@@ -829,6 +869,66 @@ Sin desbordes en 15 combinaciones.
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.0 | OK |  |
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.3 | OK |  |
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 2.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Detalle de aviso (AnuncioDetalleScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Temas por fecha (TemasClaseScreen) | 1024x768 | 2.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 320x568 | 1.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 320x568 | 1.3 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 320x568 | 2.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 360x800 | 1.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 360x800 | 1.3 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 360x800 | 2.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 412x915 | 1.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 412x915 | 1.3 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 412x915 | 2.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 600x960 | 1.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 600x960 | 1.3 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 600x960 | 2.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 1024x768 | 1.0 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 1024x768 | 1.3 | OK |  |
+| Profesor: Alumnos de la materia (AlumnosMateriaScreen) | 1024x768 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.0 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 1.3 | OK |  |
 | QR del alumno (QRScreen) | 320x568 | 2.0 | OK |  |

@@ -242,6 +242,11 @@ void main() {
     await tester.pumpWidget(harnessApp(
         const TutorShell(userId: kTutorId, nombre: 'Roberto Sánchez')));
     await pumpFrames(tester);
+    await tester.scrollUntilVisible(
+      find.text('Lista oficial de asistencia'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Lista oficial de asistencia'));
     await pumpFrames(tester);
     // 2 grupos: elige el primero y luego la primera clase.

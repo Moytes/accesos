@@ -3,6 +3,7 @@ import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 import '../widgets/admin_ui_components.dart';
 import '../widgets/anuncio_helpers.dart';
 
@@ -54,12 +55,9 @@ class _AnuncioDetalleScreenState extends State<AnuncioDetalleScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Detalle del aviso'),
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          actions: [
+        appBar: AppTopBar(
+          title: 'Detalle del aviso',
+          trailing: [
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.all(16),

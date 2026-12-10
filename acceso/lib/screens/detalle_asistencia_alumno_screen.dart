@@ -3,6 +3,7 @@ import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 
 class DetalleAsistenciaAlumnoScreen extends StatefulWidget {
   final String userId;
@@ -135,25 +136,9 @@ class _DetalleAsistenciaAlumnoScreenState
 
     return SessionWrapper(
       child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.alumnoNombre,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: AppFontSize.bodyLarge),
-              ),
-              Text(
-                '${widget.materiaNombre} · Grupo ${widget.grupo}',
-                style: const TextStyle(
-                    fontSize: AppFontSize.bodySmall, color: Colors.white70),
-              ),
-            ],
-          ),
+        appBar: AppTopBar(
+          title: widget.alumnoNombre,
+          subtitle: '${widget.materiaNombre} · Grupo ${widget.grupo}',
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())

@@ -5,6 +5,7 @@ import '../models/tema_clase.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 
 /// Diálogo para capturar/editar unidad y tema de una fecha de la clase (DEV-15).
@@ -261,21 +262,9 @@ class _TemasClaseScreenState extends State<TemasClaseScreen> {
     final scaffold = Scaffold(
       appBar: widget.embedded
           ? null
-          : AppBar(
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Temas por fecha',
-                      style: TextStyle(fontSize: AppFontSize.bodyLarge)),
-                  Text(
-                    widget.titulo,
-                    style: const TextStyle(
-                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
-                  ),
-                ],
-              ),
+          : AppTopBar(
+              title: 'Temas por fecha',
+              subtitle: widget.titulo,
             ),
       floatingActionButton: widget.soloLectura
           ? null

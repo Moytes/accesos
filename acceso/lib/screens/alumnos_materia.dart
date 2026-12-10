@@ -184,29 +184,13 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
     final scaffold = Scaffold(
       appBar: widget.embedded
           ? null
-          : AppBar(
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.materiaNombre,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: AppFontSize.bodyLarge),
-                  ),
-                  Text(
-                    'Grupo ${widget.grupo} · ${_alumnos.length} alumnos',
-                    style: const TextStyle(
-                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
-                  ),
-                ],
-              ),
+          : AppTopBar(
+              title: widget.materiaNombre,
+              subtitle: 'Grupo ${widget.grupo} · ${_alumnos.length} alumnos',
               actions: [
-                IconButton(
-                  tooltip: 'QR de clase',
-                  icon: const Icon(Icons.qr_code_2),
+                AppAction(
+                  label: 'QR de clase',
+                  icon: Icons.qr_code_2,
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -220,9 +204,9 @@ class _AlumnosMateriaScreenState extends State<AlumnosMateriaScreen> {
                     );
                   },
                 ),
-                IconButton(
-                  tooltip: 'Tabla completa',
-                  icon: const Icon(Icons.table_chart_outlined),
+                AppAction(
+                  label: 'Tabla completa',
+                  icon: Icons.table_chart_outlined,
                   onPressed: () async {
                     await Navigator.push(
                       context,

@@ -1,6 +1,8 @@
 // Fase 6: accesibilidad en el Inicio del tutor y en su bandeja de justificantes.
 import 'package:acceso/navigation/shells/tutor_shell.dart';
+import 'package:acceso/screens/alumnos_riesgo_screen.dart';
 import 'package:acceso/screens/justificantes_tutor_screen.dart';
+import 'package:acceso/screens/prediccion_alumno_screen.dart';
 import 'package:acceso/service/session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,13 @@ void main() {
         const TutorShell(userId: kTutorId, nombre: 'Roberto Sánchez'),
     'Bandeja de justificantes': () =>
         const JustificantesTutorScreen(tutorId: kTutorId),
+    'Alumnos en riesgo': () => const AlumnosRiesgoScreen(tutorId: kTutorId),
+    'Predicción de asistencia': () => const PrediccionAlumnoScreen(
+          alumnoId: 'a1',
+          nombreAlumno: 'María Fernanda López Hernández',
+          matricula: '2021000123',
+          claseId: kClaseId,
+        ),
   };
 
   casos.forEach((nombre, build) {

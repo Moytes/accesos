@@ -43,14 +43,29 @@ global no los altere.
 - **Tutor** (solo lectura): grupos → materias → asistencia "Solo consulta", ficha del alumno
   (estadísticas, inasistencias, kárdex), bandeja de justificantes (Pendientes por defecto; el
   rechazo exige motivo), descarga de lista oficial. No tiene avisos, salón, psicología, QR ni
-  edición de asistencia/temas. Las alertas de faltas requieren un endpoint agregado en el backend
-  (pendiente; no se hacen llamadas masivas desde la app).
+  edición de asistencia/temas.
+- **Alertas de faltas (Tutor)**: el Inicio muestra el KPI "Alumnos en riesgo" y hasta 5 alumnos
+  (nombre, grupo · materia más crítica, % y `StatusChip` de nivel); "Ver todos" abre
+  `AlumnosRiesgoScreen` (lista completa con filtro por grupo) y cada fila abre la ficha de solo
+  lectura (`FichaAlumnoLecturaScreen`, con la clase de la materia más crítica). Usa UNA llamada:
+  `GET /academico/tutores/{tutorId}/alertas-faltas?umbral=80` (`ApiService.getAlertasFaltasTutorResult`,
+  modelo `lib/models/alumno_riesgo.dart`). El % lo calcula el backend (presente + retardo +
+  justificado sobre sesiones no pendientes, periodo activo). Estados con `AsyncView` (carga, vacío,
+  error con Reintentar, aviso de caché).
+- **Barras superiores**: las pantallas internas de Alumno/Profesor (detalle de aviso, avisos,
+  calificaciones y kárdex, temas, alumnos de la materia, detalle de asistencia, citas de
+  psicología) usan `AppTopBar`. Quedan con `AppBar` directo solo las compartidas con roles no
+  rediseñados (Noticias, Horario semanal de Admin, Marketing, Psicólogo, Admin y Seguridad).
+- **Predicción de asistencia** (`prediccion_alumno_screen.dart`): estilo claro del tema (tarjetas,
+  tokens, `StatusChip` de nivel); la red neuronal y el cálculo no cambian.
 
 ## Pruebas
 Todo desde `acceso/`:
 - Normales: `flutter test` (los goldens "antes", "después" y el estricto con tag se omiten).
 - Estrictas de overflow: están activas para Alumno, Profesor y Tutor dentro de
   `test/ui/responsive_baseline_test.dart` (5 tamaños x 3 escalas por pantalla).
+- Alertas de faltas del Tutor: `test/ui/tutor/alertas_faltas_test.dart` (tarjeta, "Ver todos", filtro,
+  ficha, vacío/error a 1.3x y 2.0x); el harness simula el endpoint con `kAlertasFaltasEjemplo`.
 - Reporte de desbordes: `flutter test test/ui/responsive_baseline_test.dart --plain-name "línea base"`
   regenera `test/ui/baseline_report.md`.
 - Goldens de línea base (roles no rediseñados):

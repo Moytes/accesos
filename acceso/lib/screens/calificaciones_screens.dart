@@ -3,6 +3,7 @@ import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 
 class CalificacionesClaseScreen extends StatefulWidget {
   /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
@@ -290,25 +291,13 @@ class _CalificacionesClaseScreenState extends State<CalificacionesClaseScreen> {
     final scaffold = Scaffold(
       appBar: widget.embedded
           ? null
-          : AppBar(
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Calificaciones',
-                      style: TextStyle(fontSize: AppFontSize.bodyLarge)),
-                  Text(
-                    '${widget.nombreMateria} · Grupo ${widget.grupo}',
-                    style: const TextStyle(
-                        fontSize: AppFontSize.bodySmall, color: Colors.white70),
-                  ),
-                ],
-              ),
+          : AppTopBar(
+              title: 'Calificaciones',
+              subtitle: '${widget.nombreMateria} · Grupo ${widget.grupo}',
               actions: [
-                IconButton(
-                    tooltip: 'Actualizar',
-                    icon: const Icon(Icons.refresh),
+                AppAction(
+                    label: 'Actualizar',
+                    icon: Icons.refresh,
                     onPressed: _cargar),
               ],
             ),
@@ -504,15 +493,11 @@ class _KardexAlumnoScreenState extends State<KardexAlumnoScreen> {
 
     return SessionWrapper(
       child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Mi Kárdex Académico'),
+        appBar: AppTopBar(
+          title: 'Mi Kárdex Académico',
           actions: [
-            IconButton(
-                tooltip: 'Actualizar',
-                icon: const Icon(Icons.refresh),
-                onPressed: _cargar),
+            AppAction(
+                label: 'Actualizar', icon: Icons.refresh, onPressed: _cargar),
           ],
         ),
         body: _isLoading

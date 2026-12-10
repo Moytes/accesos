@@ -20,6 +20,10 @@ import 'dart:io';
 import 'package:acceso/navigation/shells/alumno_shell.dart';
 import 'package:acceso/navigation/shells/profesor_shell.dart';
 import 'package:acceso/navigation/shells/tutor_shell.dart';
+import 'package:acceso/screens/alumnos_materia.dart';
+import 'package:acceso/screens/alumnos_riesgo_screen.dart';
+import 'package:acceso/screens/anuncio_detalle_screen.dart';
+import 'package:acceso/screens/temas_clase_screen.dart';
 import 'package:acceso/screens/ficha_alumno_lectura_screen.dart';
 import 'package:acceso/screens/materias.dart';
 import 'package:acceso/screens/avisos_profesor_screen.dart';
@@ -217,6 +221,38 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 /// generaron los goldens de línea base de los roles que no se rediseñan.
 bool harnessDatosLegacy = false;
 
+/// Respuesta de ejemplo de GET /academico/tutores/{id}/alertas-faltas
+/// (7 alumnos en 2 grupos, ordenados por % ascendente, nombres largos).
+final List<Map<String, dynamic>> kAlertasFaltasEjemplo = [
+  for (final (i, a) in [
+    ('Juan Sebastián Hernández de la Cruz Villaseñor', 'TI-401', 52.5),
+    ('María Fernanda López Hernández', 'TI-402', 58.0),
+    ('Luis Ángel Pérez Gómez', 'TI-401', 63.3),
+    ('Ana Sofía Ramírez Ortega', 'TI-401', 70.0),
+    ('Carlos Eduardo Mendoza Ruiz', 'TI-402', 74.1),
+    ('Valeria Guadalupe Torres Aguilar', 'TI-401', 77.8),
+    ('Diego Armando Castillo Núñez', 'TI-402', 79.0),
+  ].indexed)
+    {
+      'id': 'riesgo-$i',
+      'nombre': a.$1,
+      'matricula': '20210${100 + i}',
+      'grupo': a.$2,
+      'porcentaje_global': a.$3,
+      'total_sesiones': 40,
+      'faltas': 8 + i,
+      'retardos': 2,
+      'materias_en_riesgo': [
+        {
+          'clase_id': kClaseId,
+          'materia': kMateriaLarga,
+          'porcentaje': a.$3 - 5,
+          'faltas': 5,
+        },
+      ],
+    },
+];
+
 /// Respuestas de ejemplo para los endpoints que usan las pantallas del harness.
 /// Todo lo no reconocido responde `[]` (igual que el resto de pruebas del repo).
 Future<http.Response> harnessHandler(http.Request req) async {
@@ -250,6 +286,9 @@ Future<http.Response> harnessHandler(http.Request req) async {
       {'grupo': 'TI-401'},
       {'grupo': 'TI-402'},
     ]);
+  }
+  if (m(r'^/academico/tutores/[^/]+/alertas-faltas$')) {
+    return _json(kAlertasFaltasEjemplo);
   }
   if (m(r'^/academico/alumnos/[^/]+/clases/[^/]+/estadisticas$')) {
     return _json({
@@ -689,6 +728,7 @@ List<HarnessScreen> harnessScreens() => [
       ..._alumnoExtraScreens(),
       ..._profesorExtraScreens(),
       ..._tutorExtraScreens(),
+      ..._internasAppTopBarScreens(),
       HarnessScreen(
         'QR del alumno (QRScreen)',
         'alumno',
@@ -1146,8 +1186,59 @@ List<HarnessScreen> _profesorExtraScreens() => [
       ),
     ];
 
+/// Pantallas internas de Alumno/Profesor migradas a AppTopBar (cero overflows).
+List<HarnessScreen> _internasAppTopBarScreens() => [
+      HarnessScreen(
+        'Alumno: Detalle de aviso (AnuncioDetalleScreen)',
+        'alumno',
+        () => const AnuncioDetalleScreen(
+          userId: kAlumnoId,
+          anuncio: {
+            'id': 'an-1',
+            'titulo': 'Suspensión de clases por mantenimiento eléctrico',
+            'contenido':
+                'Se informa que el viernes no habrá clases en el edificio B.',
+            'tipo': 'aviso',
+            'materia_nombre': kMateriaLarga,
+            'grupo': 'TI-401',
+            'leido': true,
+            'created_at': '2026-12-01T10:00:00Z',
+          },
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Calificaciones de la clase (CalificacionesClaseScreen)',
+        'profesor',
+        () => const CalificacionesClaseScreen(
+          claseId: kClaseId,
+          nombreMateria: kMateriaLarga,
+          grupo: 'TI-401',
+        ),
+      ),
+      HarnessScreen(
+        'Profesor: Temas por fecha (TemasClaseScreen)',
+        'profesor',
+        () => const TemasClaseScreen(
+            claseId: kClaseId, titulo: '$kMateriaLarga · TI-401'),
+      ),
+      HarnessScreen(
+        'Profesor: Alumnos de la materia (AlumnosMateriaScreen)',
+        'profesor',
+        () => const AlumnosMateriaScreen(
+          materiaId: kClaseId,
+          materiaNombre: kMateriaLarga,
+          grupo: 'TI-401',
+        ),
+      ),
+    ];
+
 /// Pantallas adicionales del rol Tutor (pestañas y flujo de solo lectura).
 List<HarnessScreen> _tutorExtraScreens() => [
+      HarnessScreen(
+        'Tutor: Alumnos en riesgo (AlumnosRiesgoScreen)',
+        'tutor',
+        () => const AlumnosRiesgoScreen(tutorId: kTutorId),
+      ),
       for (final (i, n) in [(1, 'Grupos'), (2, 'Justificantes'), (3, 'Más')])
         HarnessScreen(
           'Tutor: pestaña $n',

@@ -3,6 +3,7 @@ import '../theme/app_font_sizes.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../ui/ui.dart';
 import '../widgets/admin_ui_components.dart';
 import '../widgets/anuncio_helpers.dart';
 import 'anuncio_detalle_screen.dart';
@@ -100,34 +101,17 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
     final scaffold = Scaffold(
       appBar: widget.embedded
           ? null
-          : AppBar(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Avisos y notificaciones',
-                    style: TextStyle(
-                        fontSize: AppFontSize.bodyLarge,
-                        fontWeight: FontWeight.w700),
-                  ),
-                  if (!_isLoading && _anuncios.isNotEmpty)
-                    Text(
-                      noLeidosCount > 0
-                          ? '$noLeidosCount sin leer · ${_anuncios.length} en total'
-                          : '${_anuncios.length} avisos recibidos',
-                      style: const TextStyle(
-                          fontSize: AppFontSize.bodySmall,
-                          color: Colors.white70),
-                    ),
-                ],
-              ),
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
-              elevation: 0,
+          : AppTopBar(
+              title: 'Avisos y notificaciones',
+              subtitle: (!_isLoading && _anuncios.isNotEmpty)
+                  ? (noLeidosCount > 0
+                      ? '$noLeidosCount sin leer · ${_anuncios.length} en total'
+                      : '${_anuncios.length} avisos recibidos')
+                  : null,
               actions: [
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Actualizar',
+                AppAction(
+                  label: 'Actualizar',
+                  icon: Icons.refresh,
                   onPressed: _cargar,
                 ),
               ],

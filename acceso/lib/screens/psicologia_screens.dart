@@ -523,10 +523,8 @@ class _CitasAlumnoScreenState extends State<CitasAlumnoScreen>
     return SessionWrapper(
       child: Scaffold(
         backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Orientación Psicológica'),
+        appBar: AppTopBar(
+          title: 'Orientación Psicológica',
           bottom: TabBar(
             controller: _tabs,
             indicatorColor: AppColors.badgeGold,

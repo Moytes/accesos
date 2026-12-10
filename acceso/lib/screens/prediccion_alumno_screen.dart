@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import '../theme/app_font_sizes.dart';
-import '../theme/app_colors.dart';
 import 'dart:math';
 import '../service/api_service.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_spacing.dart';
+import '../ui/ui.dart';
+import '../widgets/common_widgets.dart';
 
 /// Red Neuronal simple para predicción de asistencias
 class AttendancePredictor {
@@ -309,16 +311,7 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.secHeaderStart,
-      appBar: AppBar(
-        title: const Text(
-          'Predicción de Asistencia',
-          style: TextStyle(color: Colors.white),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      appBar: const AppTopBar(title: 'Predicción de Asistencia'),
       body: _isLoadingData
           ? _buildLoadingState()
           : _errorMessage != null
@@ -327,52 +320,41 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     );
   }
 
+  AppSemanticColors get _sem =>
+      Theme.of(context).extension<AppSemanticColors>() ??
+      AppSemanticColors.light;
+
+  /// Color de relleno (barras, anillo, bordes): decorativo, nunca solo texto.
+  Color _accent(double porcentaje) {
+    if (porcentaje >= 80) return _sem.presenteText;
+    if (porcentaje >= 60) return _sem.retardoAccent;
+    return _sem.faltaAccent;
+  }
+
+  /// Color de texto con contraste >= 4.5:1 sobre las tarjetas claras.
+  Color _textOn(double porcentaje) =>
+      porcentaje >= 80 ? _sem.presenteText : _sem.onStatusText;
+
   Widget _buildLoadingState() {
     return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(color: AppColors.skyBlue),
-          SizedBox(height: 16),
-          Text(
-            'Cargando datos...',
-            style: TextStyle(
-                color: Colors.white70, fontSize: AppFontSize.bodyLarge),
-          ),
+          CircularProgressIndicator(),
+          SizedBox(height: AppSpacing.md),
+          Text('Cargando datos...'),
         ],
       ),
     );
   }
 
   Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline,
-                size: 80, color: AppColors.dangerRed),
-            const SizedBox(height: 16),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: AppColors.dangerRed, fontSize: AppFontSize.bodyLarge),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _cargarDatosDelAPI,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reintentar'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.skyBlue,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return StateMessageView(
+      icon: Icons.error_outline,
+      title: 'No se pudo cargar la predicción',
+      message: _errorMessage,
+      isError: true,
+      onRetry: _cargarDatosDelAPI,
     );
   }
 
@@ -384,267 +366,225 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     final asistencias = _datosPrediccion?['asistencias'] as List? ?? [];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Info del alumno
-          _buildAlumnoCard(estadisticas),
-          const SizedBox(height: 20),
+      child: ContentFrame(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildAlumnoCard(estadisticas),
+            const SizedBox(height: AppSpacing.md),
+            _buildPrediccionCard(),
+            const SizedBox(height: AppSpacing.md),
+            _buildEstadisticasCard(estadisticas),
+            if (patronSemanal.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              _buildPatronSemanalCard(patronSemanal),
+            ],
+            if (fechas.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              _buildHistorialCard(fechas, asistencias),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
-          // Predicción principal
-          _buildPrediccionCard(),
-          const SizedBox(height: 20),
-
-          // Estadísticas
-          _buildEstadisticasCard(estadisticas),
-          const SizedBox(height: 20),
-
-          // Patrón semanal
-          if (patronSemanal.isNotEmpty) _buildPatronSemanalCard(patronSemanal),
-          if (patronSemanal.isNotEmpty) const SizedBox(height: 20),
-
-          // Historial reciente
-          if (fechas.isNotEmpty) _buildHistorialCard(fechas, asistencias),
-        ],
+  /// Tarjeta con encabezado (ícono + título) y contenido.
+  Widget _card({
+    required IconData icon,
+    required String title,
+    required Widget child,
+  }) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: Theme.of(context).colorScheme.secondary),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title, style: t.titleMedium),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            child,
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildAlumnoCard(Map<String, dynamic> estadisticas) {
     final porcentaje = (estadisticas['porcentajeAsistencia'] ?? 0.0) as double;
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.secHeaderEnd, AppColors.primaryMid],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.skyBlue.withValues(alpha: 0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 28,
+              backgroundColor: scheme.primaryContainer,
+              foregroundColor: scheme.onPrimaryContainer,
               child: Text(
                 widget.nombreAlumno.isNotEmpty
                     ? widget.nombreAlumno[0].toUpperCase()
                     : '?',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: AppFontSize.headlineSmall,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: t.titleLarge,
               ),
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.nombreAlumno,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSize.titleLarge,
-                    fontWeight: FontWeight.bold,
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.nombreAlumno,
+                    style: t.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Matrícula: ${widget.matricula}',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: AppFontSize.bodyMedium,
+                  Text(
+                    'Matrícula: ${widget.matricula}',
+                    style:
+                        t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _getColorPorPorcentaje(porcentaje),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              '${porcentaje.toStringAsFixed(1)}%',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+                ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: AppSpacing.xs),
+            StatusChip.nivelOf(
+                context, NivelAsistencia.fromPorcentaje(porcentaje)),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildPrediccionCard() {
-    if (_isCalculating) {
-      return Container(
-        padding: const EdgeInsets.all(40),
-        decoration: BoxDecoration(
-          color: AppColors.secHeaderEnd,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(
-          child: Column(
-            children: [
-              CircularProgressIndicator(color: AppColors.skyBlue),
-              SizedBox(height: 16),
-              Text(
-                'Calculando predicción...',
-                style: TextStyle(
-                    color: Colors.white70, fontSize: AppFontSize.bodyLarge),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
 
-    if (!_hasCalculated) {
-      return Container(
-        padding: const EdgeInsets.all(40),
-        decoration: BoxDecoration(
-          color: AppColors.secHeaderEnd,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(
-          child: Text(
-            'Cargando...',
-            style: TextStyle(
-                color: Colors.white70, fontSize: AppFontSize.bodyLarge),
-          ),
-        ),
-      );
-    }
-
-    Color colorPrediccion = _getColorPorPorcentaje(_prediccion * 100);
-    String textoPrediccion = _getTextoPrediccion(_prediccion);
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            colorPrediccion.withValues(alpha: 0.3),
-            colorPrediccion.withValues(alpha: 0.1),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorPrediccion, width: 2),
-      ),
-      child: Column(
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.psychology, color: Colors.white, size: 28),
-              SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  'Predicción para mañana',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSize.titleLarge,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 30),
-
-          // Círculo de predicción grande
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 160,
-                height: 160,
-                child: CircularProgressIndicator(
-                  value: _prediccion,
-                  strokeWidth: 12,
-                  backgroundColor: Colors.white.withValues(alpha: 0.1),
-                  valueColor: AlwaysStoppedAnimation<Color>(colorPrediccion),
-                ),
-              ),
-              Column(
-                children: [
-                  Text(
-                    '${(_prediccion * 100).toStringAsFixed(0)}%',
-                    style: TextStyle(
-                      color: colorPrediccion,
-                      fontSize: AppFontSize.displaySmall,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    'probabilidad',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      fontSize: AppFontSize.bodyMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          // Texto de predicción
-          Text(
-            textoPrediccion,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colorPrediccion,
-              fontSize: AppFontSize.titleLarge,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Recomendación
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
+    if (_isCalculating || !_hasCalculated) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Center(
+            child: Column(
               children: [
-                const Icon(Icons.lightbulb_outline,
-                    color: AppColors.badgeGold, size: 24),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _getRecomendacion(),
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: AppFontSize.bodyMedium),
-                  ),
+                const CircularProgressIndicator(),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  _isCalculating ? 'Calculando predicción...' : 'Cargando...',
+                  style: t.bodyLarge,
                 ),
               ],
             ),
           ),
-        ],
+        ),
+      );
+    }
+
+    final pct = _prediccion * 100;
+    final accent = _accent(pct);
+    final textoColor = _textOn(pct);
+
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: accent, width: 2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.psychology, color: scheme.secondary, size: 28),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text('Predicción para mañana', style: t.titleLarge),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Semantics(
+              label:
+                  'Probabilidad de asistir mañana: ${pct.toStringAsFixed(0)} por ciento',
+              excludeSemantics: true,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 160,
+                    height: 160,
+                    child: CircularProgressIndicator(
+                      value: _prediccion,
+                      strokeWidth: 12,
+                      backgroundColor: scheme.surfaceContainerHigh,
+                      valueColor: AlwaysStoppedAnimation<Color>(accent),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${pct.toStringAsFixed(0)}%',
+                        style: t.displaySmall?.copyWith(
+                            color: textoColor, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'probabilidad',
+                        style: t.bodyMedium
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              _getTextoPrediccion(_prediccion),
+              textAlign: TextAlign.center,
+              style: t.titleLarge
+                  ?.copyWith(color: textoColor, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.lightbulb_outline, color: scheme.secondary),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(_getRecomendacion(), style: t.bodyMedium),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -656,58 +596,40 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
     final rachaActual = estadisticas['rachaActual'] ?? 0;
     final mejorRacha = estadisticas['mejorRacha'] ?? 0;
     final tendencia = estadisticas['tendencia'] ?? 'Sin datos';
+    final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.secHeaderEnd,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return _card(
+      icon: Icons.bar_chart,
+      title: 'Estadísticas',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.bar_chart, color: AppColors.skyBlue, size: 24),
-              SizedBox(width: 8),
-              Text(
-                'Estadísticas',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: AppFontSize.bodyLarge,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                   child: _buildStatItem('Presentes', totalPresentes.toString(),
-                      AppColors.success, Icons.check_circle)),
+                      _sem.presenteText, Icons.check_circle)),
               Expanded(
                   child: _buildStatItem('Faltas', totalFaltas.toString(),
-                      AppColors.dangerRed, Icons.cancel)),
+                      _sem.faltaAccent, Icons.cancel)),
               Expanded(
                   child: _buildStatItem('Total', totalClases.toString(),
-                      AppColors.skyBlue, Icons.calendar_today)),
+                      scheme.secondary, Icons.calendar_today)),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.sm),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                   child: _buildStatItem(
                       'Racha',
                       _formatRacha(rachaActual),
-                      rachaActual >= 0
-                          ? AppColors.success
-                          : AppColors.dangerRed,
+                      rachaActual >= 0 ? _sem.presenteText : _sem.faltaAccent,
                       Icons.local_fire_department)),
               Expanded(
                   child: _buildStatItem('Mejor', '$mejorRacha días',
-                      AppColors.badgeGold, Icons.emoji_events)),
+                      _sem.retardoAccent, Icons.emoji_events)),
               Expanded(
                   child: _buildStatItem('Tendencia', tendencia,
                       _getTendenciaColor(tendencia), Icons.trending_up)),
@@ -720,34 +642,35 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
 
   Widget _buildStatItem(
       String label, String value, Color color, IconData icon) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.all(12),
-      margin: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         children: [
           Icon(icon, color: color, size: 24),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             value,
-            style: TextStyle(
-                color: color,
-                fontSize: AppFontSize.bodyMedium,
-                fontWeight: FontWeight.bold),
+            style: t.bodyMedium?.copyWith(
+                color: scheme.onSurface, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
-            style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontSize: AppFontSize.labelSmall),
+            style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -755,32 +678,11 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   }
 
   Widget _buildPatronSemanalCard(Map<String, dynamic> patron) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.secHeaderEnd,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return _card(
+      icon: Icons.calendar_view_week,
+      title: 'Patrón Semanal',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.calendar_view_week,
-                  color: AppColors.skyBlue, size: 24),
-              SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'Patrón Semanal',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: AppFontSize.bodyLarge,
-                      fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           ...['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
               .where((dia) => patron.containsKey(dia))
               .map((dia) => _buildDiaBar(dia, (patron[dia] as num).toDouble())),
@@ -790,16 +692,18 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   }
 
   Widget _buildDiaBar(String dia, double porcentaje) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs + 2),
       child: Row(
         children: [
           SizedBox(
-            width: 80,
+            width: 84,
             child: Text(dia,
-                style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: AppFontSize.bodyMedium)),
+                style: t.bodyMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
           ),
           Expanded(
             child: Stack(
@@ -807,39 +711,31 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
                 Container(
                   height: 24,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                 ),
                 FractionallySizedBox(
-                  widthFactor: porcentaje / 100,
+                  widthFactor: (porcentaje / 100).clamp(0.0, 1.0),
                   child: Container(
                     height: 24,
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          _getColorPorPorcentaje(porcentaje),
-                          _getColorPorPorcentaje(porcentaje)
-                              .withValues(alpha: 0.7),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
+                      color: _accent(porcentaje),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           SizedBox(
-            width: 45,
+            width: 48,
             child: Text(
               '${porcentaje.toStringAsFixed(0)}%',
-              style: TextStyle(
-                color: _getColorPorPorcentaje(porcentaje),
-                fontWeight: FontWeight.bold,
-                fontSize: AppFontSize.bodyMedium,
-              ),
+              textAlign: TextAlign.end,
+              style: t.bodyMedium?.copyWith(
+                  color: _textOn(porcentaje), fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -850,63 +746,44 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   Widget _buildHistorialCard(List fechas, List asistencias) {
     int totalMostrar = fechas.length > 14 ? 14 : fechas.length;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.secHeaderEnd,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.history, color: AppColors.skyBlue, size: 24),
-              SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'Historial Reciente',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: AppFontSize.bodyLarge,
-                      fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: List.generate(totalMostrar, (index) {
-              int reverseIndex = fechas.length - 1 - index;
-              return _buildHistorialItem(
-                fechas[reverseIndex].toString(),
-                asistencias[reverseIndex].toString(),
-              );
-            }),
-          ),
-        ],
+    return _card(
+      icon: Icons.history,
+      title: 'Historial Reciente',
+      child: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: List.generate(totalMostrar, (index) {
+          int reverseIndex = fechas.length - 1 - index;
+          return _buildHistorialItem(
+            fechas[reverseIndex].toString(),
+            asistencias[reverseIndex].toString(),
+          );
+        }),
       ),
     );
   }
 
   Widget _buildHistorialItem(String fecha, String estado) {
+    final scheme = Theme.of(context).colorScheme;
     Color color;
     IconData icon;
+    String etiqueta;
 
     switch (estado.toLowerCase()) {
       case 'presente':
-        color = AppColors.success;
+        color = _sem.presenteText;
         icon = Icons.check;
+        etiqueta = 'presente';
         break;
       case 'falta':
-        color = AppColors.dangerRed;
+        color = _sem.faltaAccent;
         icon = Icons.close;
+        etiqueta = 'falta';
         break;
       default:
-        color = Colors.grey;
+        color = scheme.outline;
         icon = Icons.remove;
+        etiqueta = estado.toLowerCase();
     }
 
     String fechaFormateada;
@@ -917,34 +794,31 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
       fechaFormateada = fecha;
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 4),
-          Text(
-            fechaFormateada,
-            style: TextStyle(
-                color: color,
-                fontSize: AppFontSize.bodySmall,
-                fontWeight: FontWeight.bold),
-          ),
-        ],
+    return Semantics(
+      label: '$fechaFormateada: $etiqueta',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: color, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: AppSpacing.xxs),
+            Text(
+              fechaFormateada,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurface, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  Color _getColorPorPorcentaje(double porcentaje) {
-    if (porcentaje >= 80) return AppColors.success;
-    if (porcentaje >= 60) return AppColors.warning;
-    return AppColors.dangerRed;
   }
 
   String _getTextoPrediccion(double prediccion) {
@@ -962,9 +836,9 @@ class _PrediccionAlumnoScreenState extends State<PrediccionAlumnoScreen> {
   }
 
   Color _getTendenciaColor(String tendencia) {
-    if (tendencia.contains('↑')) return AppColors.success;
-    if (tendencia.contains('↓')) return AppColors.dangerRed;
-    return AppColors.skyBlue;
+    if (tendencia.contains('↑')) return _sem.presenteText;
+    if (tendencia.contains('↓')) return _sem.faltaAccent;
+    return Theme.of(context).colorScheme.secondary;
   }
 
   String _getRecomendacion() {
