@@ -7,6 +7,9 @@ import '../widgets/anuncio_helpers.dart';
 import 'crear_anuncio_screen.dart';
 
 class AvisosProfesorScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String profesorId;
   final String? nombreProfesor;
   final List<Map<String, dynamic>> materias;
@@ -24,6 +27,7 @@ class AvisosProfesorScreen extends StatefulWidget {
     this.claseId,
     this.materiaNombre,
     this.grupo,
+    this.embedded = false,
   });
 
   @override
@@ -126,7 +130,8 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
             _materiaFiltroId != null &&
             _materiaFiltroId!.isNotEmpty)
         ? _anuncios
-            .where((a) => (a['materia_id']?.toString() ?? '') == _materiaFiltroId)
+            .where(
+                (a) => (a['materia_id']?.toString() ?? '') == _materiaFiltroId)
             .toList()
         : _anuncios;
     if (key == 'todos') return base.length;
@@ -147,8 +152,7 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
           initialMateriaId: existente == null ? widget.materiaId : null,
           initialClaseId: existente == null ? widget.claseId : null,
           initialGrupo: existente == null ? widget.grupo : null,
-          initialMateriaNombre:
-              existente == null ? widget.materiaNombre : null,
+          initialMateriaNombre: existente == null ? widget.materiaNombre : null,
         ),
       ),
     );
@@ -405,9 +409,7 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
         map[mid] = nom;
       }
     }
-    return map.entries
-        .map((e) => {'id': e.key, 'nombre': e.value})
-        .toList();
+    return map.entries.map((e) => {'id': e.key, 'nombre': e.value}).toList();
   }
 
   @override
@@ -425,103 +427,105 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
 
     final materiasFiltro = _materiasDisponiblesFiltro();
 
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _esContextual ? 'Avisos del grupo' : 'Mis avisos',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              if (subtitulo.isNotEmpty)
-                Text(
-                  subtitulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
-                ),
-            ],
-          ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Actualizar',
-              onPressed: _cargar,
-            ),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _abrirCrear(),
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_comment_outlined),
-          label: const Text(
-            'Nuevo aviso',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-        body: Column(
-          children: [
-            if (_fromCache)
-              Container(
-                width: double.infinity,
-                color: AppColors.surfaceSoftBlue,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: const Text(
-                  'Mostrando avisos guardados en caché offline.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w500,
+    final scaffold = Scaffold(
+      backgroundColor: AppColors.surfaceLight,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _esContextual ? 'Avisos del grupo' : 'Mis avisos',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.w700),
                   ),
-                ),
-              ),
-            Expanded(
-              child: ResponsiveContainer(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    _buildFiltrosPanel(materiasFiltro),
-                    Expanded(
-                      child: _isLoading
-                          ? const Center(
-                              child: CircularProgressIndicator(
-                                color: AppColors.primaryDark,
-                              ),
-                            )
-                          : RefreshIndicator(
-                              onRefresh: _cargar,
-                              color: AppColors.primaryDark,
-                              child: items.isEmpty
-                                  ? _buildEmptyState()
-                                  : ListView.builder(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        14,
-                                        12,
-                                        14,
-                                        88,
-                                      ),
-                                      itemCount: items.length,
-                                      itemBuilder: (ctx, i) =>
-                                          _buildAvisoCard(items[i]),
-                                    ),
-                            ),
+                  if (subtitulo.isNotEmpty)
+                    Text(
+                      subtitulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.white70),
                     ),
-                  ],
-                ),
+                ],
               ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Actualizar',
+                  onPressed: _cargar,
+                ),
+              ],
             ),
-          ],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _abrirCrear(),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_comment_outlined),
+        label: const Text(
+          'Nuevo aviso',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
+      body: Column(
+        children: [
+          if (_fromCache)
+            Container(
+              width: double.infinity,
+              color: AppColors.surfaceSoftBlue,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: const Text(
+                'Mostrando avisos guardados en caché offline.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          Expanded(
+            child: ResponsiveContainer(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _buildFiltrosPanel(materiasFiltro),
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primaryDark,
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _cargar,
+                            color: AppColors.primaryDark,
+                            child: items.isEmpty
+                                ? _buildEmptyState()
+                                : ListView.builder(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      12,
+                                      14,
+                                      88,
+                                    ),
+                                    itemCount: items.length,
+                                    itemBuilder: (ctx, i) =>
+                                        _buildAvisoCard(items[i]),
+                                  ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
   Widget _buildFiltrosPanel(List<Map<String, dynamic>> materiasFiltro) {
@@ -535,8 +539,7 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
             Container(
               width: double.infinity,
               margin: const EdgeInsets.only(bottom: 10),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.surfaceSoftBlue,
                 borderRadius: BorderRadius.circular(10),
@@ -869,9 +872,8 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
                       ),
                     ),
                     OutlinedButton.icon(
-                      onPressed: eliminando
-                          ? null
-                          : () => _confirmarEliminar(anuncio),
+                      onPressed:
+                          eliminando ? null : () => _confirmarEliminar(anuncio),
                       icon: eliminando
                           ? const SizedBox(
                               width: 14,
@@ -932,8 +934,9 @@ class _AvisosProfesorScreenState extends State<AvisosProfesorScreen> {
   }
 
   Widget _buildEmptyState() {
-    final hayFiltro =
-        _search.isNotEmpty || _tipoFiltro != 'todos' || _materiaFiltroId != null;
+    final hayFiltro = _search.isNotEmpty ||
+        _tipoFiltro != 'todos' ||
+        _materiaFiltroId != null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 96),

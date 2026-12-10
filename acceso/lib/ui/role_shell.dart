@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../navigation/role_router.dart';
+import '../theme/app_colors.dart';
 import '../service/session_wrapper.dart';
 import 'app_top_bar.dart';
 import 'window_size_class.dart';
@@ -11,12 +12,36 @@ class RoleDestination {
     required this.label,
     required this.builder,
     this.selectedIcon,
+    this.badge = 0,
   });
 
+  /// Contador sobre el ícono (>0 muestra insignia).
+  final int badge;
   final IconData icon;
   final IconData? selectedIcon;
   final String label;
   final WidgetBuilder builder;
+}
+
+/// Permite a un destino cambiar de pestaña: `RoleShellScope.of(context).select(i)`.
+class RoleShellScope extends InheritedWidget {
+  const RoleShellScope({
+    super.key,
+    required this.index,
+    required this.select,
+    required super.child,
+  });
+
+  final int index;
+  final void Function(int index) select;
+
+  static RoleShellScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RoleShellScope>();
+
+  static RoleShellScope of(BuildContext context) => maybeOf(context)!;
+
+  @override
+  bool updateShouldNotify(RoleShellScope old) => old.index != index;
 }
 
 /// Andamio por rol: NavigationBar (compact) o NavigationRail (medium+;
@@ -37,6 +62,7 @@ class RoleShell extends StatefulWidget {
     this.actions = const [],
     this.initialIndex = 0,
     this.showRoleSwitcher = true,
+    this.onDestinationSelected,
   }) : assert(destinations.length >= 2);
 
   final List<RoleDestination> destinations;
@@ -51,6 +77,9 @@ class RoleShell extends StatefulWidget {
   final int initialIndex;
   final bool showRoleSwitcher;
 
+  /// Se invoca al elegir un destino (p. ej. para refrescar contadores).
+  final ValueChanged<int>? onDestinationSelected;
+
   @override
   State<RoleShell> createState() => _RoleShellState();
 }
@@ -59,25 +88,42 @@ class _RoleShellState extends State<RoleShell> {
   late int _index = widget.initialIndex;
   late final Set<int> _visited = {widget.initialIndex};
 
-  void _select(int i) => setState(() {
-        _index = i;
-        _visited.add(i);
-      });
+  void _select(int i) {
+    setState(() {
+      _index = i;
+      _visited.add(i);
+    });
+    widget.onDestinationSelected?.call(i);
+  }
+
+  Widget _icon(RoleDestination d, bool selected) {
+    final icon = Icon(selected ? (d.selectedIcon ?? d.icon) : d.icon);
+    if (d.badge <= 0) return icon;
+    return Badge(
+      backgroundColor: AppColors.primaryDark,
+      textColor: Colors.white,
+      label: Text(d.badge > 99 ? '99+' : '${d.badge}'),
+      child: icon,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final size = WindowSizeClass.of(context);
     final dests = widget.destinations;
 
-    final content = IndexedStack(
-      index: _index,
-      children: [
-        for (var i = 0; i < dests.length; i++)
-          _visited.contains(i)
-              ? Builder(builder: dests[i].builder)
-              : const SizedBox.shrink(),
-      ],
-    );
+    final content = RoleShellScope(
+        index: _index,
+        select: _select,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            for (var i = 0; i < dests.length; i++)
+              _visited.contains(i)
+                  ? Builder(builder: dests[i].builder)
+                  : const SizedBox.shrink(),
+          ],
+        ));
 
     final Widget body;
     if (size.usesRail) {
@@ -96,8 +142,8 @@ class _RoleShellState extends State<RoleShell> {
               destinations: [
                 for (final d in dests)
                   NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon ?? d.icon),
+                    icon: _icon(d, false),
+                    selectedIcon: _icon(d, true),
                     label: Text(d.label),
                   ),
               ],
@@ -139,8 +185,8 @@ class _RoleShellState extends State<RoleShell> {
                   destinations: [
                     for (final d in dests)
                       NavigationDestination(
-                        icon: Icon(d.icon),
-                        selectedIcon: Icon(d.selectedIcon ?? d.icon),
+                        icon: _icon(d, false),
+                        selectedIcon: _icon(d, true),
                         label: d.label,
                       ),
                   ],

@@ -13,7 +13,14 @@ import '../widgets/admin_ui_components.dart';
 class EntradasSalidasScreen extends StatefulWidget {
   final String? userIdFilter;
 
-  const EntradasSalidasScreen({super.key, this.userIdFilter});
+  /// false: oculta el botón Exportar (p. ej. "Mis registros" del alumno).
+  final bool allowExport;
+
+  const EntradasSalidasScreen({
+    super.key,
+    this.userIdFilter,
+    this.allowExport = true,
+  });
 
   @override
   State<EntradasSalidasScreen> createState() => _EntradasSalidasScreenState();
@@ -203,6 +210,7 @@ class _EntradasSalidasScreenState extends State<EntradasSalidasScreen> {
           foregroundColor: Colors.white,
           title: Text(esPersonal ? 'Mis Accesos' : 'Entradas y Salidas'),
           actions: [
+            if (widget.allowExport)
             IconButton(
               tooltip: 'Exportar Excel',
               icon: _isExporting

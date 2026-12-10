@@ -9,11 +9,15 @@ import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
 class JustificantesAlumnoScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String userId;
 
   const JustificantesAlumnoScreen({
     super.key,
     required this.userId,
+    this.embedded = false,
   });
 
   @override
@@ -85,113 +89,114 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filtrados;
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Mis Justificantes'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: _cargarJustificantes,
+    final scaffold = Scaffold(
+      backgroundColor: AppColors.surfaceLight,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              title: const Text('Mis Justificantes'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _cargarJustificantes,
+                ),
+              ],
             ),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () async {
-            final created = await Navigator.push<bool>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CrearJustificanteScreen(userId: widget.userId),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final created = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CrearJustificanteScreen(userId: widget.userId),
+            ),
+          );
+          if (created == true) {
+            _cargarJustificantes();
+          }
+        },
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo Justificante'),
+      ),
+      body: Column(
+        children: [
+          if (_fromCache)
+            Container(
+              width: double.infinity,
+              color: AppColors.surfaceSoftBlue,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 6,
               ),
-            );
-            if (created == true) {
-              _cargarJustificantes();
-            }
-          },
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add),
-          label: const Text('Nuevo Justificante'),
-        ),
-        body: Column(
-          children: [
-            if (_fromCache)
-              Container(
-                width: double.infinity,
-                color: AppColors.surfaceSoftBlue,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
+              child: const Text(
+                'Mostrando historial guardado localmente.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w500,
                 ),
-                child: const Text(
-                  'Mostrando historial guardado localmente.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Row(
-                children: [
-                  _filterChip('todos', 'Todos (${_justificantes.length})'),
-                  const SizedBox(width: 8),
-                  _filterChip('pendiente', 'En revisión'),
-                  const SizedBox(width: 8),
-                  _filterChip('aprobado', 'Aprobados'),
-                  const SizedBox(width: 8),
-                  _filterChip('rechazado', 'Rechazados'),
-                ],
               ),
             ),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _cargarJustificantes,
-                      child: items.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: [
-                                Icon(
-                                  Icons.assignment_outlined,
-                                  size: 64,
-                                  color: Colors.grey[400],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No tienes justificantes registrados en esta categoría.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.grey[600],
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(
-                                14,
-                                8,
-                                14,
-                                90,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+            child: Row(
+              children: [
+                _filterChip('todos', 'Todos (${_justificantes.length})'),
+                const SizedBox(width: 8),
+                _filterChip('pendiente', 'En revisión'),
+                const SizedBox(width: 8),
+                _filterChip('aprobado', 'Aprobados'),
+                const SizedBox(width: 8),
+                _filterChip('rechazado', 'Rechazados'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _cargarJustificantes,
+                    child: items.isEmpty
+                        ? ListView(
+                            padding: const EdgeInsets.all(32),
+                            children: [
+                              Icon(
+                                Icons.assignment_outlined,
+                                size: 64,
+                                color: Colors.grey[400],
                               ),
-                              itemCount: items.length,
-                              itemBuilder: (context, index) =>
-                                  _buildJustificanteCard(items[index]),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No tienes justificantes registrados en esta categoría.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.grey[600],
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ],
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(
+                              14,
+                              8,
+                              14,
+                              90,
                             ),
-                    ),
-            ),
-          ],
-        ),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) =>
+                                _buildJustificanteCard(items[index]),
+                          ),
+                  ),
+          ),
+        ],
       ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
   Widget _filterChip(String value, String label) {
@@ -216,11 +221,9 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
     final asunto = (j['asunto'] ?? '').toString();
     final comentarioTutor =
         (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
-    final rawUrls = (j['imagenes_urls'] ??
-            j['imagenesUrls'] ??
-            j['evidencia_url'] ??
-            '')
-        .toString();
+    final rawUrls =
+        (j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'] ?? '')
+            .toString();
 
     final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
     final List<String> fechas = rawFechas is List
@@ -334,14 +337,12 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
                 final mat =
                     (d['materia_nombre'] ?? d['materiaNombre'] ?? 'Materia')
                         .toString();
-                final estProf = (d['estado_profesor'] ??
-                        d['estadoProfesor'] ??
-                        'pendiente')
-                    .toString();
-                final commProf = (d['comentario_profesor'] ??
-                        d['comentarioProfesor'] ??
-                        '')
-                    .toString();
+                final estProf =
+                    (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente')
+                        .toString();
+                final commProf =
+                    (d['comentario_profesor'] ?? d['comentarioProfesor'] ?? '')
+                        .toString();
                 final estColor = estProf == 'aplicado'
                     ? AppColors.success
                     : (estProf == 'rechazado'
@@ -479,7 +480,8 @@ class _CrearJustificanteScreenState extends State<CrearJustificanteScreen> {
     if (_fechasSeleccionadas.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Selecciona al menos una fecha con falta a justificar.'),
+          content:
+              Text('Selecciona al menos una fecha con falta a justificar.'),
           backgroundColor: AppColors.warning,
         ),
       );

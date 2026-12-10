@@ -7,9 +7,13 @@ import '../widgets/anuncio_helpers.dart';
 import 'anuncio_detalle_screen.dart';
 
 class NotificacionesScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String userId;
 
-  const NotificacionesScreen({super.key, required this.userId});
+  const NotificacionesScreen(
+      {super.key, required this.userId, this.embedded = false});
 
   @override
   State<NotificacionesScreen> createState() => _NotificacionesScreenState();
@@ -53,7 +57,8 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
 
   void _actualizarAnuncio(String anuncioId) {
     setState(() {
-      final index = _anuncios.indexWhere((a) => a['id']?.toString() == anuncioId);
+      final index =
+          _anuncios.indexWhere((a) => a['id']?.toString() == anuncioId);
       if (index != -1) {
         _anuncios[index]['leido'] = true;
       }
@@ -89,91 +94,91 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filtrados;
-    final noLeidosCount =
-        _anuncios.where((a) => a['leido'] != true).length;
+    final noLeidosCount = _anuncios.where((a) => a['leido'] != true).length;
 
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Avisos y notificaciones',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              if (!_isLoading && _anuncios.isNotEmpty)
-                Text(
-                  noLeidosCount > 0
-                      ? '$noLeidosCount sin leer · ${_anuncios.length} en total'
-                      : '${_anuncios.length} avisos recibidos',
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
-                ),
-            ],
-          ),
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Actualizar',
-              onPressed: _cargar,
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (_fromCache)
-              Container(
-                width: double.infinity,
-                color: AppColors.surfaceSoftBlue,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: const Text(
-                  'Avisos cargados desde caché offline.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w500,
+    final scaffold = Scaffold(
+      backgroundColor: AppColors.surfaceLight,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Avisos y notificaciones',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
-                ),
-              ),
-            Expanded(
-              child: ResponsiveContainer(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    _buildFiltrosPanel(noLeidosCount),
-                    Expanded(
-                      child: _isLoading
-                          ? const Center(
-                              child: CircularProgressIndicator(
-                                color: AppColors.primaryDark,
-                              ),
-                            )
-                          : RefreshIndicator(
-                              onRefresh: _cargar,
-                              color: AppColors.primaryDark,
-                              child: items.isEmpty
-                                  ? _buildEmpty()
-                                  : ListView.builder(
-                                      padding: const EdgeInsets.all(14),
-                                      itemCount: items.length,
-                                      itemBuilder: (context, i) =>
-                                          _buildCard(items[i]),
-                                    ),
-                            ),
+                  if (!_isLoading && _anuncios.isNotEmpty)
+                    Text(
+                      noLeidosCount > 0
+                          ? '$noLeidosCount sin leer · ${_anuncios.length} en total'
+                          : '${_anuncios.length} avisos recibidos',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.white70),
                     ),
-                  ],
+                ],
+              ),
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Actualizar',
+                  onPressed: _cargar,
+                ),
+              ],
+            ),
+      body: Column(
+        children: [
+          if (_fromCache)
+            Container(
+              width: double.infinity,
+              color: AppColors.surfaceSoftBlue,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: const Text(
+                'Avisos cargados desde caché offline.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
-          ],
-        ),
+          Expanded(
+            child: ResponsiveContainer(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _buildFiltrosPanel(noLeidosCount),
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primaryDark,
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _cargar,
+                            color: AppColors.primaryDark,
+                            child: items.isEmpty
+                                ? _buildEmpty()
+                                : ListView.builder(
+                                    padding: const EdgeInsets.all(14),
+                                    itemCount: items.length,
+                                    itemBuilder: (context, i) =>
+                                        _buildCard(items[i]),
+                                  ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
   Widget _buildFiltrosPanel(int noLeidosCount) {
@@ -225,8 +230,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color:
-                            _soloNoLeidos ? Colors.white : AppColors.warning,
+                        color: _soloNoLeidos ? Colors.white : AppColors.warning,
                       ),
                     ),
                     selectedColor: AppColors.warning,
@@ -453,7 +457,8 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    AnuncioHelper.formatFechaRelativa(anuncio['fecha_creacion']),
+                    AnuncioHelper.formatFechaRelativa(
+                        anuncio['fecha_creacion']),
                     style: TextStyle(fontSize: 11.5, color: Colors.grey[500]),
                   ),
                 ],

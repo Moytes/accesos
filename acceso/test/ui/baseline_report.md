@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 150. Con overflow: 33. Hallazgos únicos por combinación (suma): 49.**
+**Combinaciones: 150. Con overflow: 26. Hallazgos únicos por combinación (suma): 33.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -17,8 +17,8 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 
 | Pantalla | 320x568 | 360x800 | 412x915 | 600x960 | 1024x768 |
 |---|---|---|---|---|---|
-| Inicio Alumno (AsistenciasScreen) | 1 / 3 / 3 | OK / 2 / 3 | OK / OK / 3 | OK / OK / OK | OK / OK / OK |
-| Inicio Profesor (ProfessorDashboard) | OK / OK / 1 | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Inicio Alumno (AsistenciasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Inicio Profesor (ProfessorDashboard) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Inicio Tutor (TutorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Asistencia por materia (AsistenciaMateriaScreen) | 1 / 2 / 2 | OK / 1 / 2 | OK / 1 / 2 | OK / OK / 1 | OK / OK / OK |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 |
@@ -32,22 +32,15 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 
 ### Inicio Alumno (AsistenciasScreen) (rol: alumno)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Row @ lib/screens/alumnos.dart:275` | 251.0 | 5/15: 320x568@1.3, 320x568@2.0, 360x800@1.3, 360x800@2.0, 412x915@2.0 |
-| `Row @ lib/screens/alumnos.dart:670` | 164.0 | 6/15: 320x568@1.0, 320x568@1.3, 320x568@2.0, 360x800@1.3, 360x800@2.0, 412x915@2.0 |
-| `Row @ lib/screens/alumnos.dart:384` | 111.0 | 4/15: 320x568@1.3, 320x568@2.0, 360x800@2.0, 412x915@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ### Inicio Profesor (ProfessorDashboard) (rol: profesor)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Row @ lib/screens/homeprofesor.dart:946` | 2.9 | 1/15: 320x568@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ### Inicio Tutor (TutorScreen) (rol: tutor)
 
-Otras excepciones (no overflow):
-- ListTile background color or ink splashes may be invisible.
+Sin desbordes en 15 combinaciones.
 
 ### Asistencia por materia (AsistenciaMateriaScreen) (rol: alumno)
 
@@ -94,15 +87,15 @@ Sin desbordes en 15 combinaciones.
 
 | Pantalla | Tamaño | Escala | Resultado | Detalle |
 |---|---|---|---|---|
-| Inicio Alumno (AsistenciasScreen) | 320x568 | 1.0 | overflow (1) | `Row @ lib/screens/alumnos.dart:670` 22px |
-| Inicio Alumno (AsistenciasScreen) | 320x568 | 1.3 | overflow (3) | `Row @ lib/screens/alumnos.dart:670` 65px<br>`Row @ lib/screens/alumnos.dart:384` 8px<br>`Row @ lib/screens/alumnos.dart:275` 65px |
-| Inicio Alumno (AsistenciasScreen) | 320x568 | 2.0 | overflow (3) | `Row @ lib/screens/alumnos.dart:670` 164px<br>`Row @ lib/screens/alumnos.dart:384` 111px<br>`Row @ lib/screens/alumnos.dart:275` 251px |
+| Inicio Alumno (AsistenciasScreen) | 320x568 | 1.0 | OK |  |
+| Inicio Alumno (AsistenciasScreen) | 320x568 | 1.3 | OK |  |
+| Inicio Alumno (AsistenciasScreen) | 320x568 | 2.0 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 360x800 | 1.0 | OK |  |
-| Inicio Alumno (AsistenciasScreen) | 360x800 | 1.3 | overflow (2) | `Row @ lib/screens/alumnos.dart:670` 25px<br>`Row @ lib/screens/alumnos.dart:275` 25px |
-| Inicio Alumno (AsistenciasScreen) | 360x800 | 2.0 | overflow (3) | `Row @ lib/screens/alumnos.dart:670` 124px<br>`Row @ lib/screens/alumnos.dart:384` 71px<br>`Row @ lib/screens/alumnos.dart:275` 211px |
+| Inicio Alumno (AsistenciasScreen) | 360x800 | 1.3 | OK |  |
+| Inicio Alumno (AsistenciasScreen) | 360x800 | 2.0 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 412x915 | 1.0 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 412x915 | 1.3 | OK |  |
-| Inicio Alumno (AsistenciasScreen) | 412x915 | 2.0 | overflow (3) | `Row @ lib/screens/alumnos.dart:670` 72px<br>`Row @ lib/screens/alumnos.dart:384` 19px<br>`Row @ lib/screens/alumnos.dart:275` 159px |
+| Inicio Alumno (AsistenciasScreen) | 412x915 | 2.0 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 600x960 | 1.0 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 600x960 | 1.3 | OK |  |
 | Inicio Alumno (AsistenciasScreen) | 600x960 | 2.0 | OK |  |
@@ -111,7 +104,7 @@ Sin desbordes en 15 combinaciones.
 | Inicio Alumno (AsistenciasScreen) | 1024x768 | 2.0 | OK |  |
 | Inicio Profesor (ProfessorDashboard) | 320x568 | 1.0 | OK |  |
 | Inicio Profesor (ProfessorDashboard) | 320x568 | 1.3 | OK |  |
-| Inicio Profesor (ProfessorDashboard) | 320x568 | 2.0 | overflow (1) | `Row @ lib/screens/homeprofesor.dart:946` 3px |
+| Inicio Profesor (ProfessorDashboard) | 320x568 | 2.0 | OK |  |
 | Inicio Profesor (ProfessorDashboard) | 360x800 | 1.0 | OK |  |
 | Inicio Profesor (ProfessorDashboard) | 360x800 | 1.3 | OK |  |
 | Inicio Profesor (ProfessorDashboard) | 360x800 | 2.0 | OK |  |

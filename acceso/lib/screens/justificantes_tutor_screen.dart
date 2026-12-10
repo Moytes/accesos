@@ -6,6 +6,9 @@ import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
 
 class JustificantesTutorScreen extends StatefulWidget {
+  /// true: se muestra dentro de un RoleShell (sin AppBar ni SessionWrapper propios).
+  final bool embedded;
+
   final String tutorId;
   final String? nombreTutor;
 
@@ -13,6 +16,7 @@ class JustificantesTutorScreen extends StatefulWidget {
     super.key,
     required this.tutorId,
     this.nombreTutor,
+    this.embedded = false,
   });
 
   @override
@@ -85,9 +89,8 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
               maxLines: 3,
               onChanged: (v) => comentario = v,
               decoration: InputDecoration(
-                labelText: aprobar
-                    ? 'Observaciones (opcional)'
-                    : 'Motivo de rechazo',
+                labelText:
+                    aprobar ? 'Observaciones (opcional)' : 'Motivo de rechazo',
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -101,7 +104,8 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: aprobar ? AppColors.success : AppColors.dangerRed,
+              backgroundColor:
+                  aprobar ? AppColors.success : AppColors.dangerRed,
               foregroundColor: Colors.white,
             ),
             child: Text(aprobar ? 'Aprobar' : 'Rechazar'),
@@ -167,91 +171,92 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _filtrados;
-    return SessionWrapper(
-      child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('Revisión de Justificantes'),
-          actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (_fromCache)
-              const CacheNoticeBar(
-                text:
-                    'Sin conexión: datos guardados. Las revisiones quedarán pendientes de envío.',
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Row(
-                children: [
-                  _chip('pendiente', 'Pendientes'),
-                  const SizedBox(width: 8),
-                  _chip('aprobado', 'Aprobados'),
-                  const SizedBox(width: 8),
-                  _chip('rechazado', 'Rechazados'),
-                  const SizedBox(width: 8),
-                  _chip('todos', 'Todos (${_justificantes.length})'),
-                ],
-              ),
+    final scaffold = Scaffold(
+      backgroundColor: AppColors.surfaceLight,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              title: const Text('Revisión de Justificantes'),
+              actions: [
+                IconButton(icon: const Icon(Icons.refresh), onPressed: _cargar),
+              ],
             ),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _errorCarga != null
-                      ? StateMessageView(
-                          icon: Icons.error_outline,
-                          title: 'No se pudieron cargar los justificantes',
-                          message: _errorCarga,
-                          isError: true,
-                          onRetry: _cargar,
-                        )
-                      : RefreshIndicator(
-                      onRefresh: _cargar,
-                      child: items.isEmpty
-                          ? ListView(
-                              padding: const EdgeInsets.all(32),
-                              children: [
-                                Icon(
-                                  Icons.mark_email_read_outlined,
-                                  size: 62,
-                                  color: Colors.grey[400],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No hay justificantes en esta bandeja.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.grey[600],
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Center(
-                                  child: OutlinedButton.icon(
-                                    onPressed: _cargar,
-                                    icon: const Icon(Icons.refresh),
-                                    label: const Text('Reintentar'),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(14),
-                              itemCount: items.length,
-                              itemBuilder: (ctx, i) => _buildCard(items[i]),
-                            ),
-                    ),
+      body: Column(
+        children: [
+          if (_fromCache)
+            const CacheNoticeBar(
+              text:
+                  'Sin conexión: datos guardados. Las revisiones quedarán pendientes de envío.',
             ),
-          ],
-        ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+            child: Row(
+              children: [
+                _chip('pendiente', 'Pendientes'),
+                const SizedBox(width: 8),
+                _chip('aprobado', 'Aprobados'),
+                const SizedBox(width: 8),
+                _chip('rechazado', 'Rechazados'),
+                const SizedBox(width: 8),
+                _chip('todos', 'Todos (${_justificantes.length})'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _errorCarga != null
+                    ? StateMessageView(
+                        icon: Icons.error_outline,
+                        title: 'No se pudieron cargar los justificantes',
+                        message: _errorCarga,
+                        isError: true,
+                        onRetry: _cargar,
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _cargar,
+                        child: items.isEmpty
+                            ? ListView(
+                                padding: const EdgeInsets.all(32),
+                                children: [
+                                  Icon(
+                                    Icons.mark_email_read_outlined,
+                                    size: 62,
+                                    color: Colors.grey[400],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'No hay justificantes en esta bandeja.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Center(
+                                    child: OutlinedButton.icon(
+                                      onPressed: _cargar,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Reintentar'),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(14),
+                                itemCount: items.length,
+                                itemBuilder: (ctx, i) => _buildCard(items[i]),
+                              ),
+                      ),
+          ),
+        ],
       ),
     );
+    return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
   Widget _chip(String value, String label) {
@@ -276,11 +281,9 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
     final titulo = (j['titulo'] ?? 'Justificante').toString();
     final asunto = (j['asunto'] ?? '').toString();
     final estado = (j['estado'] ?? 'pendiente').toString().toLowerCase();
-    final rawUrls = (j['imagenes_urls'] ??
-            j['imagenesUrls'] ??
-            j['evidencia_url'] ??
-            '')
-        .toString();
+    final rawUrls =
+        (j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'] ?? '')
+            .toString();
 
     final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
     final fechas = rawFechas is List
@@ -292,7 +295,9 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
         ? AppColors.warning
         : (estado == 'aprobado'
             ? AppColors.success
-            : (estado == 'rechazado' ? AppColors.dangerRed : AppColors.warning));
+            : (estado == 'rechazado'
+                ? AppColors.dangerRed
+                : AppColors.warning));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -345,7 +350,9 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    pendienteEnvio ? 'PENDIENTE DE ENVÍO' : estado.toUpperCase(),
+                    pendienteEnvio
+                        ? 'PENDIENTE DE ENVÍO'
+                        : estado.toUpperCase(),
                     style: TextStyle(
                       color: color,
                       fontWeight: FontWeight.bold,
