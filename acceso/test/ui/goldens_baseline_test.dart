@@ -60,8 +60,14 @@ void main() {
   });
   tearDownAll(() => goldenFileComparator = originalComparator);
 
-  setUp(setUpHarnessServices);
-  tearDown(tearDownHarnessServices);
+  setUp(() {
+    harnessNoticiasVacias = true;
+    setUpHarnessServices();
+  });
+  tearDown(() {
+    harnessNoticiasVacias = false;
+    tearDownHarnessServices();
+  });
 
   final casos = <String, Widget Function()>{
     'admin_inicio': () =>

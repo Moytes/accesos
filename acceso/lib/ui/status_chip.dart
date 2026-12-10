@@ -5,6 +5,17 @@ enum AsistenciaEstado { presente, retardo, falta, justificado }
 
 enum JustificanteEstado { pendiente, aprobado, rechazado }
 
+/// Nivel de asistencia por materia: >= 90 excelente, 80-89 atención, < 80 riesgo.
+enum NivelAsistencia {
+  excelente,
+  atencion,
+  riesgo;
+
+  static NivelAsistencia fromPorcentaje(num pct) => pct >= 90
+      ? NivelAsistencia.excelente
+      : (pct >= 80 ? NivelAsistencia.atencion : NivelAsistencia.riesgo);
+}
+
 enum CitaEstado {
   agendada,
   completada,
@@ -120,6 +131,52 @@ class StatusChip extends StatelessWidget {
           textColor: colors.onStatusText),
     };
   }
+
+  /// Insignia genérica (ícono + etiqueta) para estados propios de una pantalla.
+  factory StatusChip.custom({
+    Key? key,
+    required String label,
+    required IconData icon,
+    required Color accent,
+    required Color textColor,
+    Color? fill,
+  }) =>
+      StatusChip._(
+        key: key,
+        label: label,
+        icon: icon,
+        accent: accent,
+        textColor: textColor,
+        fill: fill,
+      );
+
+  factory StatusChip.nivel(NivelAsistencia n,
+      {Key? key, required AppSemanticColors colors}) {
+    return switch (n) {
+      NivelAsistencia.excelente => StatusChip._(
+          key: key,
+          label: 'Excelente',
+          icon: Icons.check_circle,
+          accent: colors.presenteText,
+          textColor: colors.presenteText,
+          fill: colors.presenteFill),
+      NivelAsistencia.atencion => StatusChip._(
+          key: key,
+          label: 'Atención',
+          icon: Icons.warning_amber_rounded,
+          accent: colors.retardoAccent,
+          textColor: colors.onStatusText),
+      NivelAsistencia.riesgo => StatusChip._(
+          key: key,
+          label: 'En riesgo',
+          icon: Icons.error,
+          accent: colors.faltaAccent,
+          textColor: colors.onStatusText),
+    };
+  }
+
+  static Widget nivelOf(BuildContext context, NivelAsistencia n) =>
+      StatusChip.nivel(n, colors: _of(context));
 
   /// Variantes que toman los colores del tema actual.
   static Widget asistenciaOf(BuildContext context, AsistenciaEstado e) =>

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/app_spacing.dart';
-import 'window_size_class.dart';
 
 /// Tarjeta de indicador (valor + etiqueta + ícono). Si hay [onTap] es tocable.
 class KpiCard extends StatelessWidget {
@@ -66,7 +65,8 @@ class KpiCard extends StatelessWidget {
   }
 }
 
-/// Cuadrícula de [KpiCard]: 2 columnas en compact, 3 en medium, 4 desde expanded.
+/// Cuadrícula de [KpiCard]: columnas según el ancho disponible (no el de la
+/// ventana): mínimo 2, máximo 4, una por cada ~150 dp.
 class KpiGrid extends StatelessWidget {
   const KpiGrid(
       {super.key, required this.children, this.spacing = AppSpacing.sm});
@@ -76,12 +76,8 @@ class KpiGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = switch (WindowSizeClass.of(context)) {
-      WindowSizeClass.compact => 2,
-      WindowSizeClass.medium => 3,
-      _ => 4,
-    };
     return LayoutBuilder(builder: (context, c) {
+      final cols = (c.maxWidth / 150).floor().clamp(2, 4);
       final w = (c.maxWidth - spacing * (cols - 1)) / cols;
       return Wrap(
         spacing: spacing,

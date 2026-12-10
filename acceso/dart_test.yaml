@@ -8,3 +8,7 @@ tags:
   # Pruebas estrictas de cero overflows: se activan en fases posteriores.
   responsive-strict:
     skip: "Se activa cuando cada pantalla termine su fase de rediseño"
+  # Goldens "después" del rediseño (referencia visual; se actualizan por fase).
+  # flutter test --run-skipped --tags goldens-despues --update-goldens test/ui/goldens_despues_test.dart
+  goldens-despues:
+    skip: "Referencia visual posterior al rediseño; ejecutar con --run-skipped --tags goldens-despues"

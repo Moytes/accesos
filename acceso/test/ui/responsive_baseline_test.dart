@@ -55,9 +55,11 @@ void main() {
                 reason: r.overflows.map((f) => f.toString()).join('\n'),
               );
             },
-            skip:
-                true, // TODO(rediseño): quitar cuando la fase de la pantalla termine.
-            tags: const ['responsive-strict'],
+            // Alumno: modo estricto ACTIVO desde la Fase 4; Profesor y Tutor se
+            // activan en sus fases (siguen con el tag responsive-strict).
+            skip: screen.rol != 'alumno',
+            tags:
+                screen.rol == 'alumno' ? const [] : const ['responsive-strict'],
           );
         }
       }

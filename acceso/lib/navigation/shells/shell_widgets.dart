@@ -10,7 +10,7 @@ class ShellWelcomeCard extends StatelessWidget {
     required this.userId,
     required this.nombre,
     this.qrLabel,
-    this.subtitle = 'Escanea tu QR para acceder al campus',
+    this.subtitle,
   });
 
   final String userId;

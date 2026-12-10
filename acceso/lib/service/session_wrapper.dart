@@ -92,9 +92,10 @@ class _SessionWrapperState extends State<SessionWrapper>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _sessionService.recordActivity(),
-      onPanDown: (_) => _sessionService.recordActivity(),
+    // Listener (no GestureDetector): registra actividad con cualquier toque sin
+    // crear un nodo semántico "tap" sin etiqueta que cubra toda la pantalla.
+    return Listener(
+      onPointerDown: (_) => _sessionService.recordActivity(),
       behavior: HitTestBehavior.translucent,
       child: Stack(
         children: [

@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 150. Con overflow: 26. Hallazgos únicos por combinación (suma): 33.**
+**Combinaciones: 315. Con overflow: 12. Hallazgos únicos por combinación (suma): 12.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -20,13 +20,24 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Inicio Alumno (AsistenciasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Inicio Profesor (ProfessorDashboard) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Inicio Tutor (TutorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
-| Asistencia por materia (AsistenciaMateriaScreen) | 1 / 2 / 2 | OK / 1 / 2 | OK / 1 / 2 | OK / OK / 1 | OK / OK / OK |
+| Asistencia por materia (AsistenciaMateriaScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tabla de asistencias Profesor (AsistenciasMateriasScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 |
 | Tabla de asistencias Tutor solo lectura (AsistenciasMateriasScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 | OK / OK / 1 |
 | Justificantes Alumno (JustificantesAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Justificantes Tutor (JustificantesTutorScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Justificantes Profesor (JustificantesProfesorScreen) | OK / OK / 1 | OK / OK / 1 | OK / OK / OK | OK / OK / OK | OK / OK / OK |
-| QR del alumno (QRScreen) | 1 / 1 / 3 | OK / 1 / 2 | OK / OK / 1 | OK / OK / OK | OK / OK / OK |
+| Alumno: pestaña Asistencia | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: pestaña Justificantes | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: pestaña Avisos | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: pestaña Más | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Kárdex (KardexAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Noticias (NoticiasFeedScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Mis registros (EntradasSalidasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Perfil (ProfileScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| QR del alumno (QRScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 
 ## Hallazgos únicos por pantalla (peor caso)
 
@@ -44,10 +55,7 @@ Sin desbordes en 15 combinaciones.
 
 ### Asistencia por materia (AsistenciaMateriaScreen) (rol: alumno)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Column @ lib/screens/asistencia_materia.dart:139` | 853.0 | 4/15: 320x568@1.3, 320x568@2.0, 360x800@2.0, 412x915@2.0 |
-| `Row @ lib/screens/asistencia_materia.dart:292` | 300.0 | 8/15: 320x568@1.0, 320x568@1.3, 320x568@2.0, 360x800@1.3, 360x800@2.0, 412x915@1.3 (+2 más) |
+Sin desbordes en 15 combinaciones.
 
 ### Tabla de asistencias Profesor (AsistenciasMateriasScreen) (rol: profesor)
 
@@ -75,13 +83,53 @@ Sin desbordes en 15 combinaciones.
 |---|---|---|
 | `Row @ lib/screens/justificantes_profesor_screen.dart:238` | 56.0 | 2/15: 320x568@2.0, 360x800@2.0 |
 
+### Alumno: pestaña Asistencia (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: pestaña Justificantes (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: pestaña Avisos (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: pestaña Más (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Nuevo justificante (CrearJustificanteScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Kárdex (KardexAlumnoScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Psicología mis citas (CitasAlumnoScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Noticias (NoticiasFeedScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Mis registros (EntradasSalidasScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Perfil (ProfileScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Avisos pantalla completa (NotificacionesScreen) (rol: alumno)
+
+Sin desbordes en 15 combinaciones.
+
 ### QR del alumno (QRScreen) (rol: alumno)
 
-| Widget @ ubicación | Máx. px | Combinaciones afectadas |
-|---|---|---|
-| `Row @ lib/screens/qralumnos.dart:397` | 193.0 | 6/15: 320x568@1.0, 320x568@1.3, 320x568@2.0, 360x800@1.3, 360x800@2.0, 412x915@2.0 |
-| `Row @ lib/screens/qralumnos.dart:313` | 51.0 | 2/15: 320x568@2.0, 360x800@2.0 |
-| `Row @ lib/screens/qralumnos.dart:624` | 36.0 | 1/15: 320x568@2.0 |
+Sin desbordes en 15 combinaciones.
 
 ## Tabla completa pantalla x tamaño x escala
 
@@ -132,18 +180,18 @@ Sin desbordes en 15 combinaciones.
 | Inicio Tutor (TutorScreen) | 1024x768 | 1.0 | OK |  |
 | Inicio Tutor (TutorScreen) | 1024x768 | 1.3 | OK |  |
 | Inicio Tutor (TutorScreen) | 1024x768 | 2.0 | OK |  |
-| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 1.0 | overflow (1) | `Row @ lib/screens/asistencia_materia.dart:292` 26px |
-| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 1.3 | overflow (2) | `Column @ lib/screens/asistencia_materia.dart:139` 160px<br>`Row @ lib/screens/asistencia_materia.dart:292` 109px |
-| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 2.0 | overflow (2) | `Column @ lib/screens/asistencia_materia.dart:139` 853px<br>`Row @ lib/screens/asistencia_materia.dart:292` 300px |
+| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 1.0 | OK |  |
+| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 1.3 | OK |  |
+| Asistencia por materia (AsistenciaMateriaScreen) | 320x568 | 2.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 360x800 | 1.0 | OK |  |
-| Asistencia por materia (AsistenciaMateriaScreen) | 360x800 | 1.3 | overflow (1) | `Row @ lib/screens/asistencia_materia.dart:292` 69px |
-| Asistencia por materia (AsistenciaMateriaScreen) | 360x800 | 2.0 | overflow (2) | `Column @ lib/screens/asistencia_materia.dart:139` 300px<br>`Row @ lib/screens/asistencia_materia.dart:292` 260px |
+| Asistencia por materia (AsistenciaMateriaScreen) | 360x800 | 1.3 | OK |  |
+| Asistencia por materia (AsistenciaMateriaScreen) | 360x800 | 2.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 412x915 | 1.0 | OK |  |
-| Asistencia por materia (AsistenciaMateriaScreen) | 412x915 | 1.3 | overflow (1) | `Row @ lib/screens/asistencia_materia.dart:292` 17px |
-| Asistencia por materia (AsistenciaMateriaScreen) | 412x915 | 2.0 | overflow (2) | `Column @ lib/screens/asistencia_materia.dart:139` 148px<br>`Row @ lib/screens/asistencia_materia.dart:292` 208px |
+| Asistencia por materia (AsistenciaMateriaScreen) | 412x915 | 1.3 | OK |  |
+| Asistencia por materia (AsistenciaMateriaScreen) | 412x915 | 2.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 600x960 | 1.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 600x960 | 1.3 | OK |  |
-| Asistencia por materia (AsistenciaMateriaScreen) | 600x960 | 2.0 | overflow (1) | `Row @ lib/screens/asistencia_materia.dart:292` 20px |
+| Asistencia por materia (AsistenciaMateriaScreen) | 600x960 | 2.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 1024x768 | 1.0 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 1024x768 | 1.3 | OK |  |
 | Asistencia por materia (AsistenciaMateriaScreen) | 1024x768 | 2.0 | OK |  |
@@ -222,15 +270,180 @@ Sin desbordes en 15 combinaciones.
 | Justificantes Profesor (JustificantesProfesorScreen) | 1024x768 | 1.0 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 1024x768 | 1.3 | OK |  |
 | Justificantes Profesor (JustificantesProfesorScreen) | 1024x768 | 2.0 | OK |  |
-| QR del alumno (QRScreen) | 320x568 | 1.0 | overflow (1) | `Row @ lib/screens/qralumnos.dart:397` 7px |
-| QR del alumno (QRScreen) | 320x568 | 1.3 | overflow (1) | `Row @ lib/screens/qralumnos.dart:397` 62px |
-| QR del alumno (QRScreen) | 320x568 | 2.0 | overflow (3) | `Row @ lib/screens/qralumnos.dart:313` 51px<br>`Row @ lib/screens/qralumnos.dart:397` 193px<br>`Row @ lib/screens/qralumnos.dart:624` 36px |
+| Alumno: pestaña Asistencia | 320x568 | 1.0 | OK |  |
+| Alumno: pestaña Asistencia | 320x568 | 1.3 | OK |  |
+| Alumno: pestaña Asistencia | 320x568 | 2.0 | OK |  |
+| Alumno: pestaña Asistencia | 360x800 | 1.0 | OK |  |
+| Alumno: pestaña Asistencia | 360x800 | 1.3 | OK |  |
+| Alumno: pestaña Asistencia | 360x800 | 2.0 | OK |  |
+| Alumno: pestaña Asistencia | 412x915 | 1.0 | OK |  |
+| Alumno: pestaña Asistencia | 412x915 | 1.3 | OK |  |
+| Alumno: pestaña Asistencia | 412x915 | 2.0 | OK |  |
+| Alumno: pestaña Asistencia | 600x960 | 1.0 | OK |  |
+| Alumno: pestaña Asistencia | 600x960 | 1.3 | OK |  |
+| Alumno: pestaña Asistencia | 600x960 | 2.0 | OK |  |
+| Alumno: pestaña Asistencia | 1024x768 | 1.0 | OK |  |
+| Alumno: pestaña Asistencia | 1024x768 | 1.3 | OK |  |
+| Alumno: pestaña Asistencia | 1024x768 | 2.0 | OK |  |
+| Alumno: pestaña Justificantes | 320x568 | 1.0 | OK |  |
+| Alumno: pestaña Justificantes | 320x568 | 1.3 | OK |  |
+| Alumno: pestaña Justificantes | 320x568 | 2.0 | OK |  |
+| Alumno: pestaña Justificantes | 360x800 | 1.0 | OK |  |
+| Alumno: pestaña Justificantes | 360x800 | 1.3 | OK |  |
+| Alumno: pestaña Justificantes | 360x800 | 2.0 | OK |  |
+| Alumno: pestaña Justificantes | 412x915 | 1.0 | OK |  |
+| Alumno: pestaña Justificantes | 412x915 | 1.3 | OK |  |
+| Alumno: pestaña Justificantes | 412x915 | 2.0 | OK |  |
+| Alumno: pestaña Justificantes | 600x960 | 1.0 | OK |  |
+| Alumno: pestaña Justificantes | 600x960 | 1.3 | OK |  |
+| Alumno: pestaña Justificantes | 600x960 | 2.0 | OK |  |
+| Alumno: pestaña Justificantes | 1024x768 | 1.0 | OK |  |
+| Alumno: pestaña Justificantes | 1024x768 | 1.3 | OK |  |
+| Alumno: pestaña Justificantes | 1024x768 | 2.0 | OK |  |
+| Alumno: pestaña Avisos | 320x568 | 1.0 | OK |  |
+| Alumno: pestaña Avisos | 320x568 | 1.3 | OK |  |
+| Alumno: pestaña Avisos | 320x568 | 2.0 | OK |  |
+| Alumno: pestaña Avisos | 360x800 | 1.0 | OK |  |
+| Alumno: pestaña Avisos | 360x800 | 1.3 | OK |  |
+| Alumno: pestaña Avisos | 360x800 | 2.0 | OK |  |
+| Alumno: pestaña Avisos | 412x915 | 1.0 | OK |  |
+| Alumno: pestaña Avisos | 412x915 | 1.3 | OK |  |
+| Alumno: pestaña Avisos | 412x915 | 2.0 | OK |  |
+| Alumno: pestaña Avisos | 600x960 | 1.0 | OK |  |
+| Alumno: pestaña Avisos | 600x960 | 1.3 | OK |  |
+| Alumno: pestaña Avisos | 600x960 | 2.0 | OK |  |
+| Alumno: pestaña Avisos | 1024x768 | 1.0 | OK |  |
+| Alumno: pestaña Avisos | 1024x768 | 1.3 | OK |  |
+| Alumno: pestaña Avisos | 1024x768 | 2.0 | OK |  |
+| Alumno: pestaña Más | 320x568 | 1.0 | OK |  |
+| Alumno: pestaña Más | 320x568 | 1.3 | OK |  |
+| Alumno: pestaña Más | 320x568 | 2.0 | OK |  |
+| Alumno: pestaña Más | 360x800 | 1.0 | OK |  |
+| Alumno: pestaña Más | 360x800 | 1.3 | OK |  |
+| Alumno: pestaña Más | 360x800 | 2.0 | OK |  |
+| Alumno: pestaña Más | 412x915 | 1.0 | OK |  |
+| Alumno: pestaña Más | 412x915 | 1.3 | OK |  |
+| Alumno: pestaña Más | 412x915 | 2.0 | OK |  |
+| Alumno: pestaña Más | 600x960 | 1.0 | OK |  |
+| Alumno: pestaña Más | 600x960 | 1.3 | OK |  |
+| Alumno: pestaña Más | 600x960 | 2.0 | OK |  |
+| Alumno: pestaña Más | 1024x768 | 1.0 | OK |  |
+| Alumno: pestaña Más | 1024x768 | 1.3 | OK |  |
+| Alumno: pestaña Más | 1024x768 | 2.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Nuevo justificante (CrearJustificanteScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Kárdex (KardexAlumnoScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Psicología mis citas (CitasAlumnoScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Noticias (NoticiasFeedScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Mis registros (EntradasSalidasScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Perfil (ProfileScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Avisos pantalla completa (NotificacionesScreen) | 1024x768 | 2.0 | OK |  |
+| QR del alumno (QRScreen) | 320x568 | 1.0 | OK |  |
+| QR del alumno (QRScreen) | 320x568 | 1.3 | OK |  |
+| QR del alumno (QRScreen) | 320x568 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 360x800 | 1.0 | OK |  |
-| QR del alumno (QRScreen) | 360x800 | 1.3 | overflow (1) | `Row @ lib/screens/qralumnos.dart:397` 22px |
-| QR del alumno (QRScreen) | 360x800 | 2.0 | overflow (2) | `Row @ lib/screens/qralumnos.dart:313` 11px<br>`Row @ lib/screens/qralumnos.dart:397` 153px |
+| QR del alumno (QRScreen) | 360x800 | 1.3 | OK |  |
+| QR del alumno (QRScreen) | 360x800 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 412x915 | 1.0 | OK |  |
 | QR del alumno (QRScreen) | 412x915 | 1.3 | OK |  |
-| QR del alumno (QRScreen) | 412x915 | 2.0 | overflow (1) | `Row @ lib/screens/qralumnos.dart:397` 101px |
+| QR del alumno (QRScreen) | 412x915 | 2.0 | OK |  |
 | QR del alumno (QRScreen) | 600x960 | 1.0 | OK |  |
 | QR del alumno (QRScreen) | 600x960 | 1.3 | OK |  |
 | QR del alumno (QRScreen) | 600x960 | 2.0 | OK |  |

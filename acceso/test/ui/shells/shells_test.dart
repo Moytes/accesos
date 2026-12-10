@@ -173,16 +173,18 @@ void main() {
       await tester.pumpWidget(harnessApp(_roles[0].build()));
       await pumpFrames(tester);
 
+      // El Inicio ya cargó /datos una vez (grupo y materias).
+      expect(cargasDatos, 1);
       await tester.tap(_navLabel('Asistencia', rail: false));
       await pumpFrames(tester);
-      expect(cargasDatos, 1);
+      expect(cargasDatos, 2);
       expect(find.text('Registro de asistencias'), findsOneWidget);
 
       await tester.tap(_navLabel('Avisos', rail: false));
       await pumpFrames(tester);
       await tester.tap(_navLabel('Asistencia', rail: false));
       await pumpFrames(tester);
-      expect(cargasDatos, 1, reason: 'la pestaña conserva su estado');
+      expect(cargasDatos, 2, reason: 'la pestaña conserva su estado');
       await unmountTree(tester);
     });
 

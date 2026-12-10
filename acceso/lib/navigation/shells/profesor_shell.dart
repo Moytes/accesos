@@ -206,6 +206,8 @@ class _ProfesorHoyTabState extends State<_ProfesorHoyTab> {
           userId: widget.userId,
           nombre: widget.nombre,
           qrLabel: 'QR para iniciar o cerrar clase',
+          subtitle:
+              'Escanéalo en el lector del salón para iniciar o cerrar tu clase',
         ),
         const SizedBox(height: AppSpacing.md),
         const SectionHeader(title: 'Clases de hoy'),

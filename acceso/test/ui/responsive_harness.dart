@@ -17,7 +17,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:acceso/navigation/shells/alumno_shell.dart';
 import 'package:acceso/screens/alumnos.dart';
+import 'package:acceso/screens/calificaciones_screens.dart';
+import 'package:acceso/screens/entradas_salidas.dart';
+import 'package:acceso/screens/noticias_screen.dart';
+import 'package:acceso/screens/notificaciones_screen.dart';
+import 'package:acceso/screens/profile_screen.dart';
+import 'package:acceso/screens/psicologia_screens.dart';
 import 'package:acceso/screens/asistencia_materia.dart';
 import 'package:acceso/screens/asistencias_materias_screen.dart';
 import 'package:acceso/screens/homeprofesor.dart';
@@ -99,6 +106,7 @@ const String kMateriaLarga = 'Programación de Dispositivos Móviles Avanzada';
 
 final Map<String, dynamic> _datosAlumno = {
   'grupo': 'TI-401',
+  'usuario': {'grupo_id': 'grp-1'},
   'materias': [
     {
       'id': kClaseId,
@@ -193,6 +201,10 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
+/// true: `/noticias` responde `[]` (los goldens de línea base de otros roles
+/// se generaron sin noticias de ejemplo).
+bool harnessNoticiasVacias = false;
+
 /// Respuestas de ejemplo para los endpoints que usan las pantallas del harness.
 /// Todo lo no reconocido responde `[]` (igual que el resto de pruebas del repo).
 Future<http.Response> harnessHandler(http.Request req) async {
@@ -276,6 +288,132 @@ Future<http.Response> harnessHandler(http.Request req) async {
   if (m(r'^/justificantes/(alumno|tutor|profesor)/[^/]+(/aprobados)?$')) {
     return _json(_justificantes);
   }
+  if (m(r'^/anuncios/alumno/[^/]+$')) {
+    return _json([
+      for (var i = 1; i <= 4; i++)
+        {
+          'id': 'an-$i',
+          'profesor_id': kProfesorId,
+          'materia_id': 'mat-1',
+          'clase_id': kClaseId,
+          'grupo': 'TI-401',
+          'materia_nombre': kMateriaLarga,
+          'profesor_nombre': 'Dra. Ana María Estrada Villalobos',
+          'titulo': 'Examen parcial unidad $i el próximo viernes por la mañana',
+          'mensaje':
+              'Repasen arquitectura Flutter, manejo de estado y consumo REST.',
+          'tipo': i.isEven ? 'tarea' : 'examen',
+          'total_leidos': 14,
+          'leido': i > 3,
+          'fecha_creacion': '2026-11-26T10:00:00Z',
+          'updated_at': '2026-11-26T10:00:00Z',
+        },
+    ]);
+  }
+  if (m(r'^/academico/horarios/semana$')) {
+    return _json([
+      for (var d = 1; d <= 5; d++)
+        {
+          'id': 'h-$d',
+          'clase_id': kClaseId,
+          'dia_semana': d,
+          'hora_inicio': '08:00',
+          'hora_fin': '09:40',
+          'materia_nombre': kMateriaLarga,
+          'grupo_codigo': 'TI-401',
+          'profesor_nombre': 'Dra. Ana María Estrada Villalobos',
+          'salon_numero': 'B-204',
+          'salon_nombre': 'Laboratorio de cómputo 2',
+        },
+    ]);
+  }
+  if (m(r'^/calificaciones/kardex/[^/]+$')) {
+    return _json([
+      for (var i = 1; i <= 4; i++)
+        {
+          'materia_nombre': i == 1 ? kMateriaLarga : 'Materia $i',
+          'parcial': i,
+          'calificacion': 7.5 + i / 2,
+          'nivel': ['AU', 'DE', 'SA', 'NA'][i % 4],
+        },
+    ]);
+  }
+  if (m(r'^/psicologia/citas/alumno/[^/]+$')) {
+    return _json([
+      {
+        'id': 'cita-1',
+        'estado': 'agendada',
+        'fecha': '2026-12-20',
+        'hora_inicio': '10:00',
+        'hora_fin': '10:45',
+        'psicologo_nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+      },
+      {
+        'id': 'cita-2',
+        'estado': 'completada',
+        'fecha': '2026-11-02',
+        'hora_inicio': '09:00',
+        'hora_fin': '09:45',
+        'psicologo_nombre': 'Dr. Beto',
+      },
+    ]);
+  }
+  if (m(r'^/psicologia/disponibilidad$')) {
+    return _json([
+      {
+        'psicologo_id': 'psi-1',
+        'nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+        'disponibilidad': [
+          {
+            'id': 'b-1',
+            'dia_semana': 1,
+            'hora_inicio': '09:00:00',
+            'hora_fin': '13:00:00'
+          },
+        ],
+      },
+    ]);
+  }
+  if (m(r'^/noticias$') && !harnessNoticiasVacias) {
+    return _json([
+      for (var i = 1; i <= 3; i++)
+        {
+          'id': 'n-$i',
+          'titulo':
+              'Noticia institucional número $i con un título bastante largo',
+          'contenido': 'Contenido de la noticia de ejemplo para la prueba.',
+          'resumen': 'Resumen de la noticia de ejemplo.',
+          'categoria': 'general',
+          'created_at': '2026-11-20T10:00:00Z',
+        },
+    ]);
+  }
+  if (m(r'^/access$')) {
+    return _json([
+      for (var i = 1; i <= 4; i++)
+        {
+          'id': 'ac-$i',
+          'tipo': i.isEven ? 'salida' : 'entrada',
+          'zona_nombre': 'Acceso principal del edificio de laboratorios',
+          'fecha': '2026-11-2${i}T08:00:00Z',
+          'created_at': '2026-11-2${i}T08:00:00Z',
+          'user_nombre': 'María Fernanda López',
+          'resultado': 'permitido',
+        },
+    ]);
+  }
+  if (m(r'^/auth/me$')) {
+    return _json({
+      'id': kAlumnoId,
+      'nombre': 'María Fernanda López Hernández de la Cruz',
+      'correo': 'maria.fernanda.lopez.hernandez@universidad.edu.mx',
+      'rol': 'alumno',
+      'roles': ['alumno'],
+      'matricula': '2021000123',
+      'grupo': 'TI-401',
+    });
+  }
+  if (m(r'^/auth/sesiones$')) return _json([]);
   if (m(r'^/users/[^/]+$')) {
     return _json({
       'id': kAlumnoId,
@@ -395,6 +533,7 @@ List<HarnessScreen> harnessScreens() => [
           claseId: kClaseId,
         ),
       ),
+      ..._alumnoExtraScreens(),
       HarnessScreen(
         'QR del alumno (QRScreen)',
         'alumno',
@@ -693,3 +832,70 @@ Future<ProbeResult> runIgnoringFlutterErrors(
   }
   return res;
 }
+
+/// Pantallas adicionales del rol Alumno (pestañas del shell y pantallas de Más).
+List<HarnessScreen> _alumnoExtraScreens() => [
+      HarnessScreen(
+        'Alumno: pestaña Asistencia',
+        'alumno',
+        () => const AlumnoShell(
+            userId: kAlumnoId, nombre: 'María López', initialIndex: 1),
+      ),
+      HarnessScreen(
+        'Alumno: pestaña Justificantes',
+        'alumno',
+        () => const AlumnoShell(
+            userId: kAlumnoId, nombre: 'María López', initialIndex: 2),
+      ),
+      HarnessScreen(
+        'Alumno: pestaña Avisos',
+        'alumno',
+        () => const AlumnoShell(
+            userId: kAlumnoId, nombre: 'María López', initialIndex: 3),
+      ),
+      HarnessScreen(
+        'Alumno: pestaña Más',
+        'alumno',
+        () => const AlumnoShell(
+            userId: kAlumnoId, nombre: 'María López', initialIndex: 4),
+      ),
+      HarnessScreen(
+        'Alumno: Nuevo justificante (CrearJustificanteScreen)',
+        'alumno',
+        () => const CrearJustificanteScreen(userId: kAlumnoId),
+      ),
+      HarnessScreen(
+        'Alumno: Kárdex (KardexAlumnoScreen)',
+        'alumno',
+        () => const KardexAlumnoScreen(
+            alumnoId: kAlumnoId, nombreAlumno: 'María López'),
+      ),
+      HarnessScreen(
+        'Alumno: Psicología mis citas (CitasAlumnoScreen)',
+        'alumno',
+        () => const CitasAlumnoScreen(
+            alumnoId: kAlumnoId, nombreAlumno: 'María López'),
+      ),
+      HarnessScreen(
+        'Alumno: Noticias (NoticiasFeedScreen)',
+        'alumno',
+        () => const NoticiasFeedScreen(),
+      ),
+      HarnessScreen(
+        'Alumno: Mis registros (EntradasSalidasScreen)',
+        'alumno',
+        () => const EntradasSalidasScreen(
+            userIdFilter: kAlumnoId, allowExport: false),
+      ),
+      HarnessScreen(
+        'Alumno: Perfil (ProfileScreen)',
+        'alumno',
+        () => const ProfileScreen(
+            userId: kAlumnoId, nombre: 'María Fernanda López Hernández'),
+      ),
+      HarnessScreen(
+        'Alumno: Avisos pantalla completa (NotificacionesScreen)',
+        'alumno',
+        () => const NotificacionesScreen(userId: kAlumnoId),
+      ),
+    ];
