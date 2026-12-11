@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../models/justificante.dart';
 import '../service/api_result.dart';
 import '../service/api_service.dart';
 import '../service/app_permissions_service.dart';
@@ -11,6 +12,8 @@ import '../ui/date_format.dart';
 import '../ui/evidence.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/dictamen_por_materia.dart';
+import '../widgets/justificante_widgets.dart';
 
 /// Lista de justificantes del Alumno con filtros por estado y acción "Nuevo".
 class JustificantesAlumnoScreen extends StatefulWidget {
@@ -35,10 +38,29 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
   ApiResult<List<Map<String, dynamic>>>? _result; // null = cargando
   String _filtroEstado = 'todos';
 
+  /// clase_id -> docente (carga no bloqueante; si falla simplemente no se muestran).
+  Map<String, String> _docentes = const {};
+
   @override
   void initState() {
     super.initState();
     _cargarJustificantes();
+    _cargarDocentes();
+  }
+
+  Future<void> _cargarDocentes() async {
+    try {
+      final datos = await _apiService.getDatosEstudiante(widget.userId);
+      final materias = datos?['materias'];
+      if (!mounted || materias is! List) return;
+      setState(() => _docentes = docentesPorClaseDe(
+            materias.whereType<Map>(),
+            idKeys: const ['id', 'clase_id'],
+            nombreKeys: const ['docente', 'profesor_nombre'],
+          ));
+    } catch (e) {
+      debugPrint('Docentes no disponibles: $e');
+    }
   }
 
   Future<void> _cargarJustificantes() async {
@@ -74,11 +96,22 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
   List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> all) {
     if (_filtroEstado == 'todos') return all;
     return all.where((j) {
-      // Mismo agrupamiento que el chip: 'aplicado' cuenta como aprobado y
-      // 'rechazado_profesor' como rechazado.
-      final estado =
-          _estadoJustificante((j['estado'] ?? 'pendiente').toString());
-      return estado == _estadoJustificante(_filtroEstado);
+      final m = Justificante.fromJson(j);
+      final fase = m.fase;
+      switch (_filtroEstado) {
+        case 'pendiente':
+          // Aún falta una revisión (del tutor o de algún profesor).
+          return fase == FaseJustificante.revisionTutor ||
+              fase == FaseJustificante.aprobadoTutor ||
+              fase == FaseJustificante.enDictamen;
+        case 'aprobado':
+          return fase == FaseJustificante.justificado;
+        case 'rechazado':
+          // Rechazado por Tutoría o con al menos una materia rechazada.
+          return fase == FaseJustificante.rechazadoTutor || m.rechazadas > 0;
+        default:
+          return true;
+      }
     }).toList();
   }
 
@@ -131,7 +164,8 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
                           title: 'Sin justificantes en esta categoría',
                         )
                       else
-                        for (final j in items) _JustificanteCard(j: j),
+                        for (final j in items)
+                          _JustificanteCard(j: j, docentes: _docentes),
                     ],
                   ),
                 ),
@@ -156,37 +190,25 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
       runSpacing: AppSpacing.xs,
       children: [
         chip('todos', 'Todos', Icons.list_alt),
-        chip('pendiente', 'En revisión', Icons.hourglass_top),
-        chip('aprobado', 'Aprobados', Icons.check_circle),
+        chip('pendiente', 'En proceso', Icons.hourglass_top),
+        chip('aprobado', 'Justificados', Icons.check_circle),
         chip('rechazado', 'Rechazados', Icons.cancel),
       ],
     );
   }
 }
 
-JustificanteEstado _estadoJustificante(String raw) {
-  switch (raw.toLowerCase()) {
-    case 'aprobado':
-    case 'aplicado':
-      return JustificanteEstado.aprobado;
-    case 'rechazado':
-    case 'rechazado_profesor':
-      return JustificanteEstado.rechazado;
-    default:
-      return JustificanteEstado.pendiente;
-  }
-}
-
 class _JustificanteCard extends StatelessWidget {
-  const _JustificanteCard({required this.j});
+  const _JustificanteCard({required this.j, this.docentes = const {}});
 
   final Map<String, dynamic> j;
+  final Map<String, String> docentes;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final estado = (j['estado'] ?? 'pendiente').toString();
+    final modelo = Justificante.fromJson(j);
     final titulo = (j['titulo'] ?? 'Justificante de inasistencia').toString();
     final asunto = (j['asunto'] ?? '').toString();
     final comentarioTutor = (j['tutor_comentario'] ??
@@ -206,13 +228,6 @@ class _JustificanteCard extends StatelessWidget {
             .where((e) => e.isNotEmpty)
             .toList();
 
-    final rawDetalles = j['detalles'];
-    final List<Map<String, dynamic>> detalles = rawDetalles is List
-        ? rawDetalles
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : const [];
     final enviado = parseFechaLocal(j['fecha_envio'] ??
         j['fechaEnvio'] ??
         j['created_at'] ??
@@ -227,7 +242,7 @@ class _JustificanteCard extends StatelessWidget {
           children: [
             Text(titulo, style: t.titleMedium?.copyWith(color: scheme.primary)),
             const SizedBox(height: AppSpacing.xs),
-            StatusChip.justificanteOf(context, _estadoJustificante(estado)),
+            chipEstadoGeneral(context, modelo),
             if (asunto.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(asunto, style: t.bodyMedium),
@@ -252,11 +267,12 @@ class _JustificanteCard extends StatelessWidget {
                 ],
               ),
             ],
-            if (detalles.isNotEmpty) ...[
+            if (modelo.sesiones.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
-              Text('Dictamen por materia', style: t.labelLarge),
-              const SizedBox(height: AppSpacing.xxs),
-              for (final d in detalles) _detalle(context, d),
+              DictamenPorMateria(
+                  justificante: modelo,
+                  docentesPorClase: docentes,
+                  vistaAlumno: true),
             ],
             if (comentarioTutor.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -282,36 +298,6 @@ class _JustificanteCard extends StatelessWidget {
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _detalle(BuildContext context, Map<String, dynamic> d) {
-    final t = Theme.of(context).textTheme;
-    final mat =
-        (d['materia'] ?? d['materia_nombre'] ?? d['materiaNombre'] ?? 'Materia')
-            .toString();
-    final estProf =
-        (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente').toString();
-    final commProf = (d['profesor_comentario'] ??
-            d['profesorComentario'] ??
-            d['comentario_profesor'] ??
-            d['comentarioProfesor'] ??
-            '')
-        .toString();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: Wrap(
-        spacing: AppSpacing.xs,
-        runSpacing: AppSpacing.xxs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          StatusChip.justificanteOf(context, _estadoJustificante(estProf)),
-          Text(
-            '$mat (${d['fecha_falta'] ?? d['fechaFalta'] ?? ''})${commProf.isNotEmpty ? ' · $commProf' : ''}',
-            style: t.bodyMedium,
-          ),
-        ],
       ),
     );
   }

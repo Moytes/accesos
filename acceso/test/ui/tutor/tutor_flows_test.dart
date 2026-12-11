@@ -218,11 +218,18 @@ void main() {
           find.text(
               'Cita médica programada con especialista en traumatología.'),
           findsOneWidget);
-      // Sesiones agrupadas por fecha con materia · grupo.
-      expect(find.text('Viernes 20 de noviembre'), findsOneWidget);
-      expect(find.text('Sábado 21 de noviembre'), findsOneWidget);
-      expect(find.text('$kMateriaLarga · TI-401'), findsOneWidget);
-      expect(find.text('Bases de Datos · TI-401'), findsOneWidget);
+      // Tutor pendiente: espera de revisión + materias incluidas, sin estados.
+      expect(find.text('Dictamen por materia'), findsOneWidget);
+      expect(find.text('En espera de la revisión del tutor'), findsOneWidget);
+      expect(
+          find.textContaining(
+              '$kMateriaLarga · TI-401 · viernes 20 de noviembre'),
+          findsOneWidget);
+      expect(
+          find.textContaining(
+              'Bases de Datos · TI-401 · sábado 21 de noviembre'),
+          findsOneWidget);
+      expect(find.text('Por dictaminar (1)'), findsNothing);
       // Línea de tiempo.
       await tester.scrollUntilVisible(
         find.text('Revisión del tutor pendiente'),
@@ -247,7 +254,10 @@ void main() {
       expect(find.text('Detalle del justificante'), findsOneWidget);
       expect(find.text('Aprobar'), findsNothing);
       expect(find.text('Rechazar'), findsNothing);
-      expect(find.text('Profesor: Justificado.'), findsOneWidget);
+      expect(
+          find.text('Comentario del profesor: Justificado.'), findsOneWidget);
+      expect(find.text('Aprobadas por el profesor (1)'), findsOneWidget);
+      expect(find.text('1 de 1 materias dictaminadas'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Aprobado por el tutor'),
         200,

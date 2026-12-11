@@ -8,6 +8,7 @@ import '../theme/app_spacing.dart';
 import '../ui/date_format.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/dictamen_por_materia.dart';
 import '../widgets/justificante_widgets.dart';
 import 'justificantes_acciones.dart';
 
@@ -52,8 +53,30 @@ class _JustificanteDetalleScreenState extends State<JustificanteDetalleScreen> {
   late final ApiService _api = widget.api ?? ApiService();
   late Justificante _j = widget.justificante;
   bool _ocupado = false;
+  Map<String, String> _docentes = const {};
 
   bool get _esTutor => widget.modo == JustificanteModo.tutor;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_esTutor) _cargarDocentes();
+  }
+
+  /// Carga no bloqueante: si falla no se muestran los docentes.
+  Future<void> _cargarDocentes() async {
+    var grupo = _j.grupo;
+    if (grupo.isEmpty && _j.sesiones.isNotEmpty)
+      grupo = _j.sesiones.first.grupo;
+    if (grupo.isEmpty) return;
+    try {
+      final lista = await _api.getMateriasByGrupoConProfesor(grupo);
+      if (!mounted) return;
+      setState(() => _docentes = docentesPorClaseDe(lista));
+    } catch (e) {
+      debugPrint('Docentes no disponibles: $e');
+    }
+  }
 
   Future<void> _revisar(bool aprobar) async {
     if (_ocupado) return;
@@ -129,7 +152,10 @@ class _JustificanteDetalleScreenState extends State<JustificanteDetalleScreen> {
                   EvidencePreviewStrip(rawUrlsCsv: _j.evidencias.join(',')),
                 ],
                 const SizedBox(height: AppSpacing.sm),
-                _sesiones(context),
+                _esTutor
+                    ? DictamenPorMateria(
+                        justificante: _j, docentesPorClase: _docentes)
+                    : _sesiones(context),
                 const SizedBox(height: AppSpacing.sm),
                 const SectionHeader(title: 'Seguimiento'),
                 _timeline(context),
