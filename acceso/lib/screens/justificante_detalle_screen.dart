@@ -66,8 +66,9 @@ class _JustificanteDetalleScreenState extends State<JustificanteDetalleScreen> {
   /// Carga no bloqueante: si falla no se muestran los docentes.
   Future<void> _cargarDocentes() async {
     var grupo = _j.grupo;
-    if (grupo.isEmpty && _j.sesiones.isNotEmpty)
+    if (grupo.isEmpty && _j.sesiones.isNotEmpty) {
       grupo = _j.sesiones.first.grupo;
+    }
     if (grupo.isEmpty) return;
     try {
       final lista = await _api.getMateriasByGrupoConProfesor(grupo);
