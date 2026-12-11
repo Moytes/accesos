@@ -309,8 +309,9 @@ void inicializarIndicadores();
 void aplicarEstadoReposo();
 void actualizarTemporizadorIndicadores();
 void activarRelevador();
-void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno = "");
-void indicarReboteLector(const String& detalle = "");
+void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno = "", const String& estadoAsistencia = "");
+void indicarReboteLector(const String& detalle = "", const String& titulo = "\x02 YA REGISTRADO");
+bool esEsperaSalida(const String& mensaje);
 void indicarAccesoDenegado(const String& motivo, const String& categoria = "");
 void indicarAvisoTemporal(const String& linea1, const String& linea2, bool enRojo = true);
 void indicarError();
@@ -502,13 +503,17 @@ void loop() {
         aplicarAccionProfesor(res.accion, res.claseId, res.reservacionId, res.materia, res.grupo,
                               res.profesor, res.duracionMin);
       } else {
-        indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
+        indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre, res.estadoAsistencia);
       }
       break;
 
     case RESULTADO_REBOTE:
       contadorRebotes++;
-      indicarReboteLector(res.categoria == "asistencia_clase" ? "PASE REPETIDO" : "");
+      if (res.categoria == "asistencia_clase" && esEsperaSalida(res.mensaje)) {
+        indicarReboteLector("TERMINADO", "LA CLASE NO HA");
+      } else {
+        indicarReboteLector(res.categoria == "asistencia_clase" ? "PASE REPETIDO" : "");
+      }
       break;
 
     case RESULTADO_DENEGADO:
@@ -1105,6 +1110,7 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
   res.motivo           = String(respDoc["motivo"] | "");
   res.alumnoNombre     = String(respDoc["alumno"] | "");
   res.estadoAsistencia = String(respDoc["estadoAsistencia"] | "");
+  res.tipo             = String(respDoc["tipo"] | "entrada");
   // Si el valor tecleado era un PIN de profesor, el servidor responde como inicio_clase
   if (String(respDoc["categoria"] | "") == "inicio_clase") {
     res.categoria     = "inicio_clase";
@@ -1325,12 +1331,16 @@ void ejecutarAsistenciaMatricula(const String& matricula) {
   switch (res.estado) {
     case RESULTADO_CONCEDIDO:
       contadorAccesos++;
-      indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
+      indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre, res.estadoAsistencia);
       break;
 
     case RESULTADO_REBOTE:
       contadorRebotes++;
-      indicarReboteLector("PASE REPETIDO");
+      if (esEsperaSalida(res.mensaje)) {
+        indicarReboteLector("TERMINADO", "LA CLASE NO HA");
+      } else {
+        indicarReboteLector("PASE REPETIDO");
+      }
       break;
 
     case RESULTADO_DENEGADO:
@@ -1817,7 +1827,7 @@ void activarRelevador() {
   digitalWrite(RELAY_PIN, RELAY_ACTIVE_HIGH ? LOW : HIGH);
 }
 
-void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno) {
+void indicarAccesoConcedido(const String& tipo, const String& categoria, const String& alumno, const String& estadoAsistencia) {
   Serial.printf("[ACCESO] CONCEDIDO | tipo=%s | categoria=%s | alumno=%s\n",
                 tipo.length() > 0 ? tipo.c_str() : "entrada",
                 categoria.length() > 0 ? categoria.c_str() : "-",
@@ -1826,7 +1836,15 @@ void indicarAccesoConcedido(const String& tipo, const String& categoria, const S
   unsigned long inicioMs = millis();
   setIndicadoresVerdeRojo(true, false);
 
-  if (categoria == "asistencia_clase") {
+  if (categoria == "asistencia_clase" && tipo == "salida") {
+    // Segunda validacion (ventana de salida): asistencia completa o con retardo
+    String resultado = (estadoAsistencia == "retardo") ? "CON RETARDO" : "ASIST. COMPLETA";
+    if (alumno.length() > 0) {
+      mostrarLcd(String("\x01 ") + alumno, resultado);
+    } else {
+      mostrarLcd("\x01 SALIDA OK", resultado);
+    }
+  } else if (categoria == "asistencia_clase") {
     if (alumno.length() > 0) {
       mostrarLcd(String("\x01 ") + alumno, claseActivaSegundaPasada ? "2DA PASADA OK" : "ASISTENCIA OK");
     } else {
@@ -1859,11 +1877,19 @@ void indicarAccesoConcedido(const String& tipo, const String& categoria, const S
   indicadorApagarEnMs = finProgramado;
 }
 
-void indicarReboteLector(const String& detalle) {
+// El servidor responde "Aun no es hora de salida, espera" cuando el alumno ya
+// tiene entrada y todavia no abre la ventana de salida.
+bool esEsperaSalida(const String& mensaje) {
+  String m = mensaje;
+  m.toLowerCase();
+  return m.indexOf("hora de salida") >= 0;
+}
+
+void indicarReboteLector(const String& detalle, const String& titulo) {
   Serial.println("[ACCESO] REBOTE_LECTOR (anti-rebote / pase duplicado) — espera un momento.");
   digitalWrite(BUZZER_PIN, LOW);
   if (detalle.length() > 0) {
-    mostrarLcd("\x02 YA REGISTRADO", detalle);
+    mostrarLcd(titulo, detalle);
   } else {
     mostrarLcd("ESPERE UN POCO", "QR YA ESCANEADO");
   }
