@@ -258,6 +258,12 @@ String claseActivaGrupo = "";
 bool claseActivaSegundaPasada = false;
 unsigned long claseActivaExpiraMs = 0;
 
+// Clase recien finalizada: durante CLASE_FINALIZADA_MS los escaneos de alumno se envian con su claseId para que el
+// servidor responda "La clase ya termino" y el LCD muestre ACCESO DENEGADO / CLASE FINALIZADA.
+#define CLASE_FINALIZADA_MS 120000UL
+String claseFinalizadaId = "";
+unsigned long claseFinalizadaHastaMs = 0;
+
 EstadoTeclado estadoTeclado = TECLADO_REPOSO;
 String bufferTeclado = "";
 unsigned long ultimaTeclaMs = 0;
@@ -284,6 +290,8 @@ void activarClase(const String& claseId, const String& reservacionId, const Stri
                   const String& grupo, const String& profesor, int duracionMin, bool enCurso = false);
 void limpiarClaseActiva();
 void mostrarClaseCerrada();
+bool enVentanaClaseFinalizada();
+void indicarClaseFinalizadaDenegada();
 void aplicarAccionProfesor(const String& accion, const String& claseId, const String& reservacionId,
                            const String& materia, const String& grupo, const String& profesor, int duracionMin);
 void mostrarRechazoInicioClase(const String& motivo);
@@ -519,6 +527,9 @@ void loop() {
     case RESULTADO_DENEGADO:
       if (res.categoria == "inicio_clase") {
         mostrarRechazoInicioClase(res.motivo);  // ya cuenta el denegado
+      } else if (enVentanaClaseFinalizada()) {
+        contadorDenegados++;
+        indicarClaseFinalizadaDenegada();
       } else {
         contadorDenegados++;
         indicarAccesoDenegado(res.motivo, res.categoria);
@@ -943,6 +954,10 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
     if (claseActivaReservacionId.length() > 0 && esUuidValido(claseActivaReservacionId)) {
       doc["reservacionId"] = claseActivaReservacionId;
     }
+  } else if (enVentanaClaseFinalizada() && esUuidValido(claseFinalizadaId)) {
+    // Clase recien finalizada: el servidor responde "La clase ya termino" (los codigos del profesor
+    // se siguen procesando como inicio de clase antes de revisar la asistencia)
+    doc["claseId"] = claseFinalizadaId;
   }
 
   JsonDocument respDoc;
@@ -1174,6 +1189,11 @@ void activarClase(const String& claseId, const String& reservacionId, const Stri
 
 // Limpia el estado local de la clase y devuelve el teclado a reposo.
 void limpiarClaseActiva() {
+  if (claseActiva && claseActivaId.length() > 0) {
+    // Recuerda la clase que acaba de terminar para rechazar con claridad a quien intente entrar despues
+    claseFinalizadaId      = claseActivaId;
+    claseFinalizadaHastaMs = millis() + CLASE_FINALIZADA_MS;
+  }
   claseActiva              = false;
   claseActivaId            = "";
   claseActivaReservacionId = "";
@@ -1185,6 +1205,22 @@ void limpiarClaseActiva() {
     estadoTeclado = TECLADO_REPOSO;
     bufferTeclado = "";
   }
+}
+
+bool enVentanaClaseFinalizada() {
+  return !claseActiva && claseFinalizadaId.length() > 0 &&
+         (long)(claseFinalizadaHastaMs - millis()) > 0;
+}
+
+void indicarClaseFinalizadaDenegada() {
+  Serial.println("[ACCESO] DENEGADO | la clase ya finalizo");
+  unsigned long inicioMs = millis();
+  digitalWrite(BUZZER_PIN, LOW);
+  setIndicadoresVerdeRojo(false, true);
+  mostrarLcd("\x02 ACCESO DENEG.", "CLASE FINALIZADA");
+  beep(150, 3);
+  indicadorActivo = true;
+  indicadorApagarEnMs = inicioMs + FOCO_ROJO_MS;
 }
 
 void mostrarClaseCerrada() {
@@ -1358,7 +1394,7 @@ void verificarExpiracionClase() {
   if (claseActiva && (long)(millis() - claseActivaExpiraMs) >= 0) {
     Serial.printf("[CLASE] Ventana expirada automáticamente (%s).\n", claseActivaMateria.c_str());
     limpiarClaseActiva();
-    indicarAvisoTemporal("CLASE TERMINADA", "PASE CERRADO", false);
+    indicarAvisoTemporal("CLASE", "FINALIZADA", false);
   }
 }
 
@@ -1445,7 +1481,10 @@ void procesarTeclado() {
     }
 
     if (tecla >= '0' && tecla <= '9') {
-      if (!claseActiva) {
+      if (!claseActiva && enVentanaClaseFinalizada()) {
+        // La clase ya termino: cualquier intento de entrar se rechaza
+        indicarClaseFinalizadaDenegada();
+      } else if (!claseActiva) {
         // Bloqueo estricto: sin clase activa no se admite acceso por teclado
         indicarAvisoTemporal("SIN CLASE ACTIVA", "PROFE PULSE [A]", true);
       } else {
@@ -1834,22 +1873,23 @@ void indicarAccesoConcedido(const String& tipo, const String& categoria, const S
                 alumno.length() > 0 ? alumno.c_str() : "-");
   digitalWrite(BUZZER_PIN, LOW);
   unsigned long inicioMs = millis();
-  setIndicadoresVerdeRojo(true, false);
+  // Entrada tardia (minuto 3:00-3:59 en la demo): el servidor la registra como falta -> foco rojo
+  bool esFalta = (categoria == "asistencia_clase" && estadoAsistencia == "falta");
+  setIndicadoresVerdeRojo(!esFalta, esFalta);
 
-  if (categoria == "asistencia_clase" && tipo == "salida") {
-    // Segunda validacion (ventana de salida): asistencia completa o con retardo
-    String resultado = (estadoAsistencia == "retardo") ? "CON RETARDO" : "ASIST. COMPLETA";
-    if (alumno.length() > 0) {
-      mostrarLcd(String("\x01 ") + alumno, resultado);
+  if (categoria == "asistencia_clase") {
+    String icono = esFalta ? "\x02 " : "\x01 ";
+    String resultado;
+    if (tipo == "salida") {
+      // Segunda validacion (ventana de salida)
+      resultado = esFalta ? "FALTA"
+                : (estadoAsistencia == "retardo" ? "CON RETARDO" : "ASIST. COMPLETA");
     } else {
-      mostrarLcd("\x01 SALIDA OK", resultado);
+      // Primera validacion (entrada)
+      resultado = esFalta ? "FALTA"
+                : (estadoAsistencia == "retardo" ? "RETARDO" : "PRESENTE");
     }
-  } else if (categoria == "asistencia_clase") {
-    if (alumno.length() > 0) {
-      mostrarLcd(String("\x01 ") + alumno, claseActivaSegundaPasada ? "2DA PASADA OK" : "ASISTENCIA OK");
-    } else {
-      mostrarLcd("\x01 ASISTENCIA OK", "CLASE REGISTRADA");
-    }
+    mostrarLcd(icono + (alumno.length() > 0 ? alumno : String(tipo == "salida" ? "SALIDA" : "ENTRADA")), resultado);
   } else if (categoria == "acceso_visita" && tipo == "salida") {
     mostrarLcd("\x01 VISITA OK", "ACCESO FINALIZO");
   } else if (categoria == "acceso_visita") {
@@ -1860,13 +1900,17 @@ void indicarAccesoConcedido(const String& tipo, const String& categoria, const S
     mostrarLcd("\x01 ACCESO", "ACREDITADO");
   }
 
-  if (tipo == "salida") {
+  if (esFalta) {
+    beep(150, 3);
+  } else if (tipo == "salida") {
     beep(180, 2);
   } else {
     beep(450, 1);
   }
 
-  activarRelevador();
+  if (!esFalta) {
+    activarRelevador();
+  }
 
   unsigned long finProgramado = inicioMs + FOCO_VERDE_MS;
   unsigned long ahora = millis();
