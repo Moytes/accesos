@@ -1,36 +1,31 @@
 import 'package:flutter/material.dart';
+import '../models/justificante.dart';
 import '../service/api_result.dart';
 import '../service/api_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_semantic_colors.dart';
 import '../theme/app_spacing.dart';
-import '../ui/evidence.dart';
+import '../ui/date_format.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/justificante_widgets.dart';
+import 'justificante_detalle_screen.dart';
+import 'justificantes_acciones.dart';
 
-/// Detalles de justificante pendientes de dictamen del profesor (todas las clases).
+/// Sesiones pendientes de dictamen del profesor: solo cuenta las sesiones de
+/// las clases que imparte (`clases_del_profesor`), no las de otros profesores.
 int contarDetallesPendientes(List<Map<String, dynamic>> justificantes) {
   var n = 0;
-  for (final j in justificantes) {
-    final detalles = j['detalles'];
-    if (detalles is! List) continue;
-    for (final d in detalles) {
-      if (d is! Map) continue;
-      final est = (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente')
-          .toString();
-      if (est == 'pendiente' && (d['id']?.toString() ?? '').isNotEmpty) n++;
-    }
+  for (final raw in justificantes) {
+    final j = Justificante.fromJson(raw);
+    n += j.sesionesPropias.where((s) => s.pendiente && s.id.isNotEmpty).length;
   }
   return n;
 }
 
-JustificanteEstado _estadoDe(String est) => switch (est) {
-      'aplicado' => JustificanteEstado.aprobado,
-      'rechazado' => JustificanteEstado.rechazado,
-      _ => JustificanteEstado.pendiente,
-    };
-
 /// Bandeja de dictámenes del profesor (justificantes avalados por Tutoría).
+/// Pestañas "Por dictaminar" e "Historial"; el filtro "Esta clase / Todas"
+/// aparece cuando se abre desde el panel de una clase.
 class JustificantesProfesorScreen extends StatefulWidget {
   final String profesorId;
   final String materiaNombre;
@@ -57,8 +52,13 @@ class JustificantesProfesorScreen extends StatefulWidget {
 class _JustificantesProfesorScreenState
     extends State<JustificantesProfesorScreen> {
   final ApiService _apiService = ApiService();
-  ApiResult<List<Map<String, dynamic>>>? _result; // null = cargando
+  ApiResult<List<Justificante>>? _pend; // null = cargando
+  ApiResult<List<Justificante>>? _hist; // null = sin cargar / cargando
+  bool _historial = false;
   bool _soloEstaClase = true;
+
+  /// Dictámenes encolados offline (sesionId -> estado) que se muestran ya.
+  final Map<String, String> _estadoLocal = {};
 
   @override
   void initState() {
@@ -66,168 +66,127 @@ class _JustificantesProfesorScreenState
     _cargar();
   }
 
-  Future<void> _cargar() async {
-    if (mounted) setState(() => _result = null);
+  Future<ApiResult<List<Justificante>>> _fetch(bool historial) async {
     try {
       final list = await _apiService.getJustificantesAprobadosByProfesor(
         widget.profesorId,
+        historial: historial,
       );
-      if (!mounted) return;
-      setState(() => _result = ApiResult.success(
-            list,
-            fromCache: _apiService.lastDataFromCache,
-          ));
+      return ApiResult.success(
+        Justificante.fromJsonList(list),
+        fromCache: _apiService.lastDataFromCache,
+      );
     } catch (e) {
       debugPrint('Error al cargar justificantes del profesor: $e');
-      if (!mounted) return;
-      setState(() => _result = ApiResult.failure(
-            message: 'No se pudieron cargar los justificantes.',
-            networkError: true,
-          ));
+      return ApiResult.failure(
+        message: 'No se pudieron cargar los justificantes.',
+        networkError: true,
+      );
     }
   }
 
-  List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> todos) {
-    if (!_soloEstaClase || widget.claseId.isEmpty) return todos;
-    return todos.where((j) {
-      final detalles = j['detalles'];
-      if (detalles is List) {
-        return detalles.any(
-          (d) =>
-              d is Map &&
-              (d['clase_id']?.toString() == widget.claseId ||
-                  d['materia_id']?.toString() == widget.claseId),
-        );
-      }
-      final cids = j['clase_ids'] ?? j['claseIds'];
-      if (cids is List) {
-        return cids.map((e) => e.toString()).contains(widget.claseId);
-      }
-      return true;
-    }).toList();
-  }
-
-  Future<String?> _pedirComentario(bool aceptar) async {
-    final ctrl = TextEditingController();
-    final ok = await AppDialog.show<bool>(
-      context,
-      title: aceptar ? 'Aplicar justificación' : 'No aplicar justificación',
-      content: AppTextField(
-        label: 'Comentario docente (opcional)',
-        controller: ctrl,
-        maxLines: 3,
-      ),
-      actions: [
-        Builder(
-          builder: (ctx) => TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-        ),
-        Builder(
-          builder: (ctx) => FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(aceptar ? 'Aplicar' : 'Rechazar'),
-          ),
-        ),
-      ],
-    );
-    final texto = ctrl.text.trim();
-    // Sin dispose(): la ruta del diálogo aún se anima al cerrar.
-    return ok == true ? texto : null;
-  }
-
-  void _aviso(String texto, {bool error = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(texto),
-        backgroundColor: error ? scheme.error : null,
-      ),
-    );
-  }
-
-  Future<void> _dictaminarDetalle(
-    Map<String, dynamic> detalle,
-    bool aceptar,
-  ) async {
-    final comentario = await _pedirComentario(aceptar);
-    if (comentario == null || !mounted) return;
-
-    final detalleId = detalle['id']?.toString() ?? '';
-    final r = await _apiService.dictaminarDetalleJustificanteResult(
-      detalleId: detalleId,
-      estadoProfesor: aceptar ? 'aplicado' : 'rechazado',
-      comentario: comentario,
-    );
+  /// Carga la pestaña activa; la otra se invalida y se carga al abrirla.
+  Future<void> _cargar() async {
+    final historial = _historial;
+    if (mounted) {
+      setState(() {
+        if (historial) {
+          _hist = null;
+        } else {
+          _pend = null;
+        }
+      });
+    }
+    final r = await _fetch(historial);
     if (!mounted) return;
-
-    if (r.isSuccess || r.isPending) {
-      final queued = r.isPending;
-      _aviso(
-        queued
-            ? 'Pendiente de envío: el dictamen se enviará al conectarse.'
-            : (aceptar
-                ? 'Asistencia marcada como justificada.'
-                : 'Detalle rechazado.'),
-      );
-      if (queued) {
-        setState(() {
-          detalle['estado_profesor'] = aceptar ? 'aplicado' : 'rechazado';
-        });
+    setState(() {
+      if (historial) {
+        _hist = r;
+        _pend = null;
       } else {
-        await _cargar();
+        _pend = r;
+        _hist = null;
       }
+    });
+  }
+
+  void _cambiarTab(bool historial) {
+    if (_historial == historial) return;
+    setState(() => _historial = historial);
+    if ((historial ? _hist : _pend) == null) _cargar();
+  }
+
+  /// Justificante acotado a las sesiones que este profesor debe ver.
+  Justificante _vista(Justificante j) {
+    var ses = j.sesionesPropias;
+    if (widget.claseId.isNotEmpty && _soloEstaClase) {
+      ses = ses.where((s) => s.claseId == widget.claseId).toList();
+    }
+    ses = [
+      for (final s in ses)
+        _estadoLocal.containsKey(s.id)
+            ? s.copyWith(estadoProfesor: _estadoLocal[s.id])
+            : s,
+    ];
+    return j.conSesiones(ses);
+  }
+
+  List<Justificante> _visibles(List<Justificante> todos, bool historial) {
+    return [
+      for (final j in todos.map(_vista))
+        if (historial
+            ? j.sesiones.any((s) => s.dictaminada)
+            : j.sesiones.any((s) => s.pendiente))
+          j,
+    ];
+  }
+
+  Future<void> _dictaminar(
+      Justificante j, JustificanteSesion s, bool aceptar) async {
+    final r = await dictaminarSesion(context,
+        api: _apiService, sesion: s, aceptar: aceptar);
+    if (!mounted || r == null || r == AccionResultado.error) return;
+    if (r == AccionResultado.encolado) {
+      setState(() =>
+          _estadoLocal[s.id] = aceptar ? kSesionAplicada : kSesionRechazada);
     } else {
-      _aviso(r.userMessage, error: true);
+      await _cargar();
     }
   }
 
-  Future<void> _aplicarGeneral(Map<String, dynamic> j, bool aceptar) async {
-    final comentario = await _pedirComentario(aceptar);
-    if (comentario == null || !mounted) return;
-
-    final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
-    final fechas = rawFechas is List
-        ? rawFechas.map((e) => e.toString()).toList()
-        : (rawFechas?.toString() ?? '')
-            .split(',')
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
-
-    final cidsRaw = j['clase_ids'] ?? j['claseIds'];
-    final claseIds = cidsRaw is List
-        ? cidsRaw.map((e) => e.toString()).toList()
-        : [widget.claseId];
-
-    final r = await _apiService.aplicarJustificanteGeneralResult(
-      justificanteId: j['id']?.toString() ?? '',
-      userId: (j['user_id'] ?? j['userId'] ?? '').toString(),
-      claseIds: claseIds,
-      fechas: fechas,
-      aceptado: aceptar,
-      comentario: comentario,
-    );
-    if (!mounted) return;
-
-    if (r.isSuccess || r.isPending) {
-      final queued = r.isPending;
-      _aviso(
-        queued
-            ? 'Pendiente de envío: el dictamen se aplicará al reconectar.'
-            : (aceptar
-                ? 'Justificación aplicada a la asistencia.'
-                : 'Justificación marcada como no aceptada.'),
-      );
-      if (!queued) await _cargar();
+  Future<void> _dictaminarTodas(Justificante j, bool aceptar) async {
+    final pend = j.sesiones.where((s) => s.pendiente).toList();
+    final r = await dictaminarTodas(context,
+        api: _apiService, justificante: j, pendientes: pend, aceptar: aceptar);
+    if (!mounted || r == null || r == AccionResultado.error) return;
+    if (r == AccionResultado.encolado) {
+      setState(() {
+        for (final s in pend) {
+          _estadoLocal[s.id] = aceptar ? kSesionAplicada : kSesionRechazada;
+        }
+      });
     } else {
-      _aviso(r.userMessage, error: true);
+      await _cargar();
     }
+  }
+
+  Future<void> _abrirDetalle(Justificante vista) async {
+    var cambio = false;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => JustificanteDetalleScreen(
+          justificante: vista,
+          modo: JustificanteModo.profesor,
+          onCambio: () => cambio = true,
+        ),
+      ),
+    );
+    if (mounted && cambio) await _cargar();
   }
 
   @override
   Widget build(BuildContext context) {
+    final result = _historial ? _hist : _pend;
     final scaffold = Scaffold(
       appBar: widget.embedded
           ? null
@@ -242,12 +201,12 @@ class _JustificantesProfesorScreenState
                 ),
               ],
             ),
-      body: AsyncView<List<Map<String, dynamic>>>(
-        result: _result,
+      body: AsyncView<List<Justificante>>(
+        result: result,
         onRetry: _cargar,
         isEmpty: (_) => false,
         builder: (context, todos) {
-          final items = _filtrar(todos);
+          final items = _visibles(todos, _historial);
           return RefreshIndicator(
             semanticsLabel: 'Actualizar',
             onRefresh: _cargar,
@@ -258,17 +217,20 @@ class _JustificantesProfesorScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (widget.claseId.isNotEmpty) _filtros(todos.length),
+                      _filtros(_historial ? null : items.length),
                       const SizedBox(height: AppSpacing.sm),
                       if (items.isEmpty)
-                        const StateMessageView(
+                        StateMessageView(
                           icon: Icons.assignment_turned_in_outlined,
-                          title: 'Sin justificantes por aplicar',
-                          message:
-                              'No hay justificantes avalados por Tutoría pendientes de dictamen.',
+                          title: _historial
+                              ? 'Sin dictámenes en el historial'
+                              : 'Sin justificantes por aplicar',
+                          message: _historial
+                              ? 'Aún no has dictaminado justificantes.'
+                              : 'No hay justificantes avalados por Tutoría pendientes de dictamen.',
                         )
                       else
-                        for (final j in items) _buildCard(j),
+                        for (final j in items) _tarjeta(j),
                     ],
                   ),
                 ),
@@ -281,185 +243,154 @@ class _JustificantesProfesorScreenState
     return widget.embedded ? scaffold : SessionWrapper(child: scaffold);
   }
 
-  Widget _filtros(int total) {
+  Widget _filtros(int? porDictaminar) {
     return Wrap(
       spacing: AppSpacing.xs,
       runSpacing: AppSpacing.xs,
       children: [
         ChoiceChip(
-          label: const Text('Esta clase'),
-          selected: _soloEstaClase,
-          onSelected: (_) => setState(() => _soloEstaClase = true),
+          avatar: const Icon(Icons.pending_actions, size: 18),
+          label: Text(porDictaminar == null
+              ? 'Por dictaminar'
+              : 'Por dictaminar ($porDictaminar)'),
+          selected: !_historial,
+          onSelected: (_) => _cambiarTab(false),
         ),
         ChoiceChip(
-          label: Text('Todas ($total)'),
-          selected: !_soloEstaClase,
-          onSelected: (_) => setState(() => _soloEstaClase = false),
+          avatar: const Icon(Icons.history, size: 18),
+          label: const Text('Historial'),
+          selected: _historial,
+          onSelected: (_) => _cambiarTab(true),
         ),
+        if (widget.claseId.isNotEmpty) ...[
+          ChoiceChip(
+            label: const Text('Esta clase'),
+            selected: _soloEstaClase,
+            onSelected: (_) => setState(() => _soloEstaClase = true),
+          ),
+          ChoiceChip(
+            label: const Text('Todas'),
+            selected: !_soloEstaClase,
+            onSelected: (_) => setState(() => _soloEstaClase = false),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildCard(Map<String, dynamic> j) {
+  Widget _tarjeta(Justificante j) {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final alumno =
-        (j['alumno_nombre'] ?? j['alumnoNombre'] ?? 'Alumno').toString();
-    final matricula = (j['matricula'] ?? '').toString();
-    final titulo = (j['titulo'] ?? 'Justificante').toString();
-    final asunto = (j['asunto'] ?? '').toString();
-    final comentarioTutor =
-        (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
-    final rawUrls = evidenciaCsv(j);
-    final rawDetalles = j['detalles'];
-    final detalles = rawDetalles is List
-        ? rawDetalles
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .where(
-              (d) =>
-                  !_soloEstaClase ||
-                  widget.claseId.isEmpty ||
-                  d['clase_id']?.toString() == widget.claseId,
-            )
-            .toList()
-        : <Map<String, dynamic>>[];
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    final pendientes = j.sesiones.where((s) => s.pendiente).toList();
+    final tutor = (j.tutorNombre ?? '').isNotEmpty ? j.tutorNombre! : 'Tutoría';
+    final avalFecha = j.fechaRevision;
+    final aval = [
+      'Aval de $tutor',
+      if (avalFecha != null) fechaCorta(avalFecha),
+    ].join(' · ');
+    final comentario = j.tutorComentario ?? '';
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: scheme.primary,
-                  child: Text(
-                    alumno.isNotEmpty ? alumno[0].toUpperCase() : 'A',
-                    style: TextStyle(color: scheme.onPrimary),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(alumno,
-                          style:
-                              t.titleMedium?.copyWith(color: scheme.primary)),
-                      if (matricula.isNotEmpty)
-                        Text('Matrícula: $matricula', style: t.bodySmall),
+            Semantics(
+              button: true,
+              label: 'Ver detalle del justificante de ${j.nombreMostrar}',
+              child: InkWell(
+                onTap: () => _abrirDetalle(j),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AlumnoAvatar(j),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(j.nombreMostrar,
+                                  style: t.titleMedium
+                                      ?.copyWith(color: scheme.primary)),
+                              if (j.matricula.isNotEmpty)
+                                Text('Matrícula: ${j.matricula}',
+                                    style: t.bodySmall),
+                              if (j.grupo.isNotEmpty)
+                                Text('Grupo: ${j.grupo}', style: t.bodySmall),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    StatusChip.custom(
+                      label: aval,
+                      icon: Icons.verified,
+                      accent: sem.aprobado,
+                      textColor: scheme.primary,
+                    ),
+                    if (comentario.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text('Tutoría: $comentario',
+                          style: t.bodyMedium
+                              ?.copyWith(fontStyle: FontStyle.italic)),
                     ],
-                  ),
+                    const Divider(height: AppSpacing.lg),
+                    Text(j.tituloMostrar, style: t.titleSmall),
+                    if (j.asunto.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(j.asunto,
+                          style: t.bodyMedium,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('Sesiones de tus clases', style: t.labelLarge),
             const SizedBox(height: AppSpacing.xs),
-            StatusChip.custom(
-              label: 'Aval de Tutoría',
-              icon: Icons.verified,
-              accent: (Theme.of(context).extension<AppSemanticColors>() ??
-                      AppSemanticColors.light)
-                  .aprobado,
-              textColor: scheme.primary,
-            ),
-            const Divider(height: AppSpacing.lg),
-            Text(titulo, style: t.titleMedium),
-            if (asunto.isNotEmpty) ...[
+            for (final s in j.sesiones)
+              SesionTile(
+                sesion: s,
+                mostrarFecha: true,
+                onRechazar: () => _dictaminar(j, s, false),
+                onAplicar: () => _dictaminar(j, s, true),
+              ),
+            if (pendientes.length > 1) ...[
               const SizedBox(height: AppSpacing.xxs),
-              Text(asunto, style: t.bodyMedium),
-            ],
-            if (comentarioTutor.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text('Tutoría: $comentarioTutor',
-                  style: t.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
-            ],
-            if (rawUrls.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              EvidencePreviewStrip(rawUrlsCsv: rawUrls),
-            ],
-            if (detalles.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text('Sesiones incluidas', style: t.labelLarge),
-              const SizedBox(height: AppSpacing.xs),
-              for (final d in detalles) _detalle(d),
-            ] else ...[
-              const SizedBox(height: AppSpacing.sm),
-              _acciones(
-                onRechazar: () => _aplicarGeneral(j, false),
-                onAplicar: () => _aplicarGeneral(j, true),
-                rechazar: 'No aplicar',
-                aplicar: 'Aplicar en clase',
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SecondaryButton(
+                      label: 'Rechazar todas (${pendientes.length})',
+                      onPressed: () => _dictaminarTodas(j, false),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: PrimaryButton(
+                      label: 'Aplicar todas (${pendientes.length})',
+                      onPressed: () => _dictaminarTodas(j, true),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
         ),
       ),
-    );
-  }
-
-  Widget _detalle(Map<String, dynamic> d) {
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final est =
-        (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente').toString();
-    final mat =
-        (d['materia_nombre'] ?? d['materiaNombre'] ?? widget.materiaNombre)
-            .toString();
-    final fecha = (d['fecha_falta'] ?? d['fechaFalta'] ?? '').toString();
-    final hasId = (d['id']?.toString() ?? '').isNotEmpty;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('$mat · $fecha', style: t.labelLarge),
-              StatusChip.justificanteOf(context, _estadoDe(est)),
-            ],
-          ),
-          if (est == 'pendiente' && hasId) ...[
-            const SizedBox(height: AppSpacing.xs),
-            _acciones(
-              onRechazar: () => _dictaminarDetalle(d, false),
-              onAplicar: () => _dictaminarDetalle(d, true),
-              rechazar: 'Rechazar',
-              aplicar: 'Aplicar justificación',
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _acciones({
-    required VoidCallback onRechazar,
-    required VoidCallback onAplicar,
-    required String rechazar,
-    required String aplicar,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: SecondaryButton(label: rechazar, onPressed: onRechazar),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: PrimaryButton(label: aplicar, onPressed: onAplicar),
-        ),
-      ],
     );
   }
 }

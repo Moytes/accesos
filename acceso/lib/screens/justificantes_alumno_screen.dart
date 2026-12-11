@@ -74,8 +74,11 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
   List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> all) {
     if (_filtroEstado == 'todos') return all;
     return all.where((j) {
-      final estado = (j['estado'] ?? 'pendiente').toString().toLowerCase();
-      return estado == _filtroEstado;
+      // Mismo agrupamiento que el chip: 'aplicado' cuenta como aprobado y
+      // 'rechazado_profesor' como rechazado.
+      final estado =
+          _estadoJustificante((j['estado'] ?? 'pendiente').toString());
+      return estado == _estadoJustificante(_filtroEstado);
     }).toList();
   }
 
@@ -167,6 +170,7 @@ JustificanteEstado _estadoJustificante(String raw) {
     case 'aplicado':
       return JustificanteEstado.aprobado;
     case 'rechazado':
+    case 'rechazado_profesor':
       return JustificanteEstado.rechazado;
     default:
       return JustificanteEstado.pendiente;
@@ -185,8 +189,12 @@ class _JustificanteCard extends StatelessWidget {
     final estado = (j['estado'] ?? 'pendiente').toString();
     final titulo = (j['titulo'] ?? 'Justificante de inasistencia').toString();
     final asunto = (j['asunto'] ?? '').toString();
-    final comentarioTutor =
-        (j['comentario_tutor'] ?? j['comentarioTutor'] ?? '').toString();
+    final comentarioTutor = (j['tutor_comentario'] ??
+            j['tutorComentario'] ??
+            j['comentario_tutor'] ??
+            j['comentarioTutor'] ??
+            '')
+        .toString();
     final rawUrls = evidenciaCsv(j);
 
     final rawFechas = j['fechas_faltas'] ?? j['fechasFaltas'];
@@ -205,7 +213,10 @@ class _JustificanteCard extends StatelessWidget {
             .map((e) => Map<String, dynamic>.from(e))
             .toList()
         : const [];
-    final enviado = parseFechaLocal(j['created_at'] ?? j['createdAt']);
+    final enviado = parseFechaLocal(j['fecha_envio'] ??
+        j['fechaEnvio'] ??
+        j['created_at'] ??
+        j['createdAt']);
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -278,11 +289,16 @@ class _JustificanteCard extends StatelessWidget {
   Widget _detalle(BuildContext context, Map<String, dynamic> d) {
     final t = Theme.of(context).textTheme;
     final mat =
-        (d['materia_nombre'] ?? d['materiaNombre'] ?? 'Materia').toString();
+        (d['materia'] ?? d['materia_nombre'] ?? d['materiaNombre'] ?? 'Materia')
+            .toString();
     final estProf =
         (d['estado_profesor'] ?? d['estadoProfesor'] ?? 'pendiente').toString();
-    final commProf =
-        (d['comentario_profesor'] ?? d['comentarioProfesor'] ?? '').toString();
+    final commProf = (d['profesor_comentario'] ??
+            d['profesorComentario'] ??
+            d['comentario_profesor'] ??
+            d['comentarioProfesor'] ??
+            '')
+        .toString();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Wrap(

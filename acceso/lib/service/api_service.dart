@@ -1380,11 +1380,16 @@ class ApiService {
         dedupeKey: 'just_rev_$justificanteId',
       );
 
+  /// Justificantes avalados por el tutor para el profesor. Con [historial]
+  /// incluye también los ya dictaminados (`?historial=true`).
   Future<List<Map<String, dynamic>>> getJustificantesAprobadosByProfesor(
-          String profesorId) =>
+          String profesorId,
+          {bool historial = false}) =>
       _getWithOfflineCache(
-        cacheKey: 'just_prof_$profesorId',
-        path: '/justificantes/profesor/$profesorId/aprobados',
+        cacheKey:
+            historial ? 'just_prof_hist_$profesorId' : 'just_prof_$profesorId',
+        path: '/justificantes/profesor/$profesorId/aprobados'
+            '${historial ? '?historial=true' : ''}',
         parser: _asMapList,
         fallback: const [],
       );
@@ -1438,7 +1443,10 @@ class ApiService {
         invalidate: const ['just_', 'acad_'],
         queueDescription:
             'Dictamen docente (${aceptado ? "Aplicado" : "No aceptado"})',
-        dedupeKey: 'just_prof_$justificanteId',
+        // Incluye las clases: "Aplicar todas" puede dividirse en varios lotes
+        // por clase y cada lote debe conservarse en la cola offline.
+        dedupeKey:
+            'just_prof_${justificanteId}_${([...claseIds]..sort()).join(",")}',
       );
 
   Future<bool> dictaminarDetalleJustificante({

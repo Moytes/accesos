@@ -2,7 +2,10 @@
 /// devolver una lista JSON, una cadena CSV o nulo (una lista vacía NO debe
 /// terminar como la cadena "[]").
 String evidenciaCsv(Map<String, dynamic> j) {
-  final raw = j['imagenes_urls'] ?? j['imagenesUrls'] ?? j['evidencia_url'];
+  final raw = j['imagen_url'] ??
+      j['imagenes_urls'] ??
+      j['imagenesUrls'] ??
+      j['evidencia_url'];
   if (raw == null) return '';
   if (raw is List) {
     return raw
