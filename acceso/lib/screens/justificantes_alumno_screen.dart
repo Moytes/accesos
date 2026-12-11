@@ -74,8 +74,11 @@ class _JustificantesAlumnoScreenState extends State<JustificantesAlumnoScreen> {
   List<Map<String, dynamic>> _filtrar(List<Map<String, dynamic>> all) {
     if (_filtroEstado == 'todos') return all;
     return all.where((j) {
-      final estado = (j['estado'] ?? 'pendiente').toString().toLowerCase();
-      return estado == _filtroEstado;
+      // Mismo agrupamiento que el chip: 'aplicado' cuenta como aprobado y
+      // 'rechazado_profesor' como rechazado.
+      final estado =
+          _estadoJustificante((j['estado'] ?? 'pendiente').toString());
+      return estado == _estadoJustificante(_filtroEstado);
     }).toList();
   }
 
