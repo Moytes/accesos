@@ -190,6 +190,7 @@ struct ClaseInicioResultado {
   int httpCode;
   String mensaje;
   String motivo;
+  String accion;
   String claseId;
   String reservacionId;
   String materia;
@@ -280,7 +281,11 @@ ValidacionResultado cerrarClaseEnServidor(const String& claseId, const String& n
 ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricula);
 void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr);
 void activarClase(const String& claseId, const String& reservacionId, const String& materia,
-                  const String& grupo, const String& profesor, int duracionMin);
+                  const String& grupo, const String& profesor, int duracionMin, bool enCurso = false);
+void limpiarClaseActiva();
+void mostrarClaseCerrada();
+void aplicarAccionProfesor(const String& accion, const String& claseId, const String& reservacionId,
+                           const String& materia, const String& grupo, const String& profesor, int duracionMin);
 void mostrarRechazoInicioClase(const String& motivo);
 bool esRespuestaInicioClase(const ValidacionResultado& res);
 void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr);
@@ -492,9 +497,10 @@ void loop() {
   switch (res.estado) {
     case RESULTADO_CONCEDIDO:
       contadorAccesos++;
-      if (esRespuestaInicioClase(res) && esUuidValido(res.claseId)) {
-        // QR dinamico del profesor escaneado sin pulsar [A]: inicia la clase
-        activarClase(res.claseId, res.reservacionId, res.materia, res.grupo, res.profesor, res.duracionMin);
+      if (esRespuestaInicioClase(res)) {
+        // QR dinamico del profesor: el servidor decide iniciar o cerrar la clase
+        aplicarAccionProfesor(res.accion, res.claseId, res.reservacionId, res.materia, res.grupo,
+                              res.profesor, res.duracionMin);
       } else {
         indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
       }
@@ -975,6 +981,7 @@ ClaseInicioResultado iniciarClaseEnServidor(const String& numeroEmpleado, const 
   res.httpCode = 0;
   res.mensaje = "Sin respuesta";
   res.motivo = "";
+  res.accion = "";
   res.claseId = "";
   res.reservacionId = "";
   res.materia = "";
@@ -999,6 +1006,7 @@ ClaseInicioResultado iniciarClaseEnServidor(const String& numeroEmpleado, const 
   res.motivo = String(respDoc["motivo"] | "");
   if (res.httpCode == 200 && (respDoc["success"] | false)) {
     res.estado        = RESULTADO_CONCEDIDO;
+    res.accion        = String(respDoc["accion"] | "");
     res.claseId       = String(respDoc["claseId"] | "");
     res.reservacionId = String(respDoc["reservacionId"] | "");
     res.materia       = String(respDoc["materia"] | "CLASE");
@@ -1066,6 +1074,14 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
   res.motivo = "";
   res.alumnoNombre = "";
   res.estadoAsistencia = "";
+  res.accion = "";
+  res.claseId = "";
+  res.reservacionId = "";
+  res.materia = "";
+  res.grupo = "";
+  res.salon = "";
+  res.profesor = "";
+  res.duracionMin = 90;
 
   JsonDocument doc;
   doc["matricula"] = matricula;
@@ -1089,6 +1105,18 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
   res.motivo           = String(respDoc["motivo"] | "");
   res.alumnoNombre     = String(respDoc["alumno"] | "");
   res.estadoAsistencia = String(respDoc["estadoAsistencia"] | "");
+  // Si el valor tecleado era un PIN de profesor, el servidor responde como inicio_clase
+  if (String(respDoc["categoria"] | "") == "inicio_clase") {
+    res.categoria     = "inicio_clase";
+    res.accion        = String(respDoc["accion"] | "");
+    res.claseId       = String(respDoc["claseId"] | "");
+    res.reservacionId = String(respDoc["reservacionId"] | "");
+    res.materia       = String(respDoc["materia"] | "CLASE");
+    res.grupo         = String(respDoc["grupo"] | "");
+    res.salon         = String(respDoc["salon"] | "");
+    res.profesor      = String(respDoc["profesor"] | "");
+    res.duracionMin   = respDoc["duracionMin"] | 90;
+  }
 
   if (res.httpCode == 200 && (respDoc["success"] | false)) {
     res.estado = RESULTADO_CONCEDIDO;
@@ -1096,7 +1124,7 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
   }
 
   if (res.httpCode == 400) {
-    res.estado = (res.motivo == "rebote_lector") ? RESULTADO_REBOTE : RESULTADO_DENEGADO;
+    res.estado = (res.motivo == "rebote_lector" && res.categoria != "inicio_clase") ? RESULTADO_REBOTE : RESULTADO_DENEGADO;
     return res;
   }
 
@@ -1109,19 +1137,20 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
 bool esRespuestaInicioClase(const ValidacionResultado& res) {
   return res.categoria == "inicio_clase" ||
          res.accion == "clase_iniciada" ||
-         res.accion == "clase_en_curso";
+         res.accion == "clase_en_curso" ||
+         res.accion == "clase_cerrada";
 }
 
 // Activa la ventana de clase en el lector (compartido por teclado y escaneo).
 void activarClase(const String& claseId, const String& reservacionId, const String& materia,
-                  const String& grupo, const String& profesor, int duracionMin) {
+                  const String& grupo, const String& profesor, int duracionMin, bool enCurso) {
   claseActiva              = true;
   claseActivaId            = claseId;
   claseActivaReservacionId = reservacionId;
   claseActivaMateria       = materia;
   claseActivaGrupo         = grupo;
   claseActivaSegundaPasada = false;
-  int mins = constrain(duracionMin, 15, 240);
+  int mins = constrain(duracionMin, 1, 240);
   claseActivaExpiraMs      = millis() + (unsigned long)mins * 60000UL;
 
   Serial.printf("[CLASE] INICIADA: %s (%s) | Prof=%s | ID=%s | Expira en %d min\n",
@@ -1131,10 +1160,53 @@ void activarClase(const String& claseId, const String& reservacionId, const Stri
   unsigned long inicioMs = millis();
   digitalWrite(BUZZER_PIN, LOW);
   setIndicadoresVerdeRojo(true, false);
-  mostrarLcd("\x01 CLASE INICIADA", claseActivaMateria);
+  mostrarLcd(enCurso ? "\x01 CLASE EN CURSO" : "\x01 CLASE INICIADA", claseActivaMateria);
   beep(250, 1);
   indicadorActivo = true;
   indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+}
+
+// Limpia el estado local de la clase y devuelve el teclado a reposo.
+void limpiarClaseActiva() {
+  claseActiva              = false;
+  claseActivaId            = "";
+  claseActivaReservacionId = "";
+  claseActivaMateria       = "";
+  claseActivaGrupo         = "";
+  claseActivaSegundaPasada = false;
+  if (estadoTeclado == TECLADO_INGRESO_ALUMNO || estadoTeclado == TECLADO_CERRAR_CLASE ||
+      estadoTeclado == TECLADO_INGRESO_PROFE) {
+    estadoTeclado = TECLADO_REPOSO;
+    bufferTeclado = "";
+  }
+}
+
+void mostrarClaseCerrada() {
+  unsigned long inicioMs = millis();
+  digitalWrite(BUZZER_PIN, LOW);
+  setIndicadoresVerdeRojo(true, false);
+  mostrarLcd("\x01 CLASE CERRADA", "PASE FINALIZADO");
+  beep(150, 2);
+  indicadorActivo = true;
+  indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+}
+
+// Aplica la accion que decidio el servidor para el codigo del profesor (toggle).
+void aplicarAccionProfesor(const String& accion, const String& claseId, const String& reservacionId,
+                           const String& materia, const String& grupo, const String& profesor, int duracionMin) {
+  if (accion == "clase_cerrada") {
+    Serial.printf("[CLASE] CERRADA por el servidor (%s).\n", claseActivaMateria.c_str());
+    limpiarClaseActiva();
+    mostrarClaseCerrada();
+    return;
+  }
+  if (!esUuidValido(claseId)) {
+    Serial.println("[CLASE] Respuesta de inicio sin claseId valido, ignorada.");
+    mostrarLcd("\x02 ERROR CLASE", "SIN ID DE CLASE");
+    return;
+  }
+  activarClase(claseId, reservacionId, materia, grupo, profesor, duracionMin,
+               accion == "clase_en_curso");
 }
 
 // Rechazo de inicio de clase (teclado o escaneo): mismos textos en ambos flujos.
@@ -1169,7 +1241,8 @@ void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr) {
   ClaseInicioResultado res = iniciarClaseEnServidor(numeroEmpleado, codigoQr);
 
   if (res.estado == RESULTADO_CONCEDIDO) {
-    activarClase(res.claseId, res.reservacionId, res.materia, res.grupo, res.profesor, res.duracionMin);
+    aplicarAccionProfesor(res.accion, res.claseId, res.reservacionId, res.materia, res.grupo,
+                          res.profesor, res.duracionMin);
     return;
   }
 
@@ -1193,20 +1266,8 @@ void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr) {
 
   if (res.estado == RESULTADO_CONCEDIDO) {
     Serial.printf("[CLASE] CERRADA correctamente (%s).\n", claseActivaMateria.c_str());
-    claseActiva              = false;
-    claseActivaId            = "";
-    claseActivaReservacionId = "";
-    claseActivaMateria       = "";
-    claseActivaGrupo         = "";
-    claseActivaSegundaPasada = false;
-
-    unsigned long inicioMs = millis();
-    digitalWrite(BUZZER_PIN, LOW);
-    setIndicadoresVerdeRojo(true, false);
-    mostrarLcd("\x01 CLASE CERRADA", "PASE FINALIZADO");
-    beep(150, 2);
-    indicadorActivo = true;
-    indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+    limpiarClaseActiva();
+    mostrarClaseCerrada();
     return;
   }
 
@@ -1242,8 +1303,24 @@ void ejecutarAsistenciaMatricula(const String& matricula) {
                 matricula.c_str(), claseActivaMateria.c_str(),
                 claseActivaSegundaPasada ? "2da pasada" : "1ra pasada");
 
-  mostrarLcd("VALIDANDO ALUMNO", "ESPERE POR FAVOR");
+  // 6 digitos puede ser el codigo del profesor: el servidor decide, no se asume alumno
+  bool posibleCodigoProfe = (matricula.length() == 6);
+  mostrarLcd(posibleCodigoProfe ? "VALIDANDO..." : "VALIDANDO ALUMNO", "ESPERE POR FAVOR");
   ValidacionResultado res = registrarAsistenciaMatriculaEnServidor(matricula);
+
+  if (res.categoria == "inicio_clase") {
+    // Accion de profesor (iniciar/cerrar/otra clase): nunca es asistencia de alumno
+    if (res.estado == RESULTADO_CONCEDIDO) {
+      contadorAccesos++;
+      aplicarAccionProfesor(res.accion, res.claseId, res.reservacionId, res.materia, res.grupo,
+                            res.profesor, res.duracionMin);
+    } else if (res.estado == RESULTADO_DENEGADO || res.estado == RESULTADO_REBOTE) {
+      mostrarRechazoInicioClase(res.motivo);
+    } else {
+      manejarFalloComunHttp(res.estado, res.httpCode);
+    }
+    return;
+  }
 
   switch (res.estado) {
     case RESULTADO_CONCEDIDO:
@@ -1270,17 +1347,7 @@ void ejecutarAsistenciaMatricula(const String& matricula) {
 void verificarExpiracionClase() {
   if (claseActiva && (long)(millis() - claseActivaExpiraMs) >= 0) {
     Serial.printf("[CLASE] Ventana expirada automáticamente (%s).\n", claseActivaMateria.c_str());
-    claseActiva              = false;
-    claseActivaId            = "";
-    claseActivaReservacionId = "";
-    claseActivaMateria       = "";
-    claseActivaGrupo         = "";
-    claseActivaSegundaPasada = false;
-
-    if (estadoTeclado == TECLADO_INGRESO_ALUMNO || estadoTeclado == TECLADO_CERRAR_CLASE) {
-      estadoTeclado = TECLADO_REPOSO;
-      bufferTeclado = "";
-    }
+    limpiarClaseActiva();
     indicarAvisoTemporal("CLASE TERMINADA", "PASE CERRADO", false);
   }
 }

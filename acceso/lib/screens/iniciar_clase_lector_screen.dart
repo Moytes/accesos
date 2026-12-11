@@ -341,7 +341,7 @@ class _IniciarClaseLectorScreenState extends State<IniciarClaseLectorScreen>
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              'Opción 2 · Escanea este QR en el lector (sin pulsar [A])',
+              'Opción 2 · Escanea este QR en el lector (sin pulsar [A]). Escanéalo o tecléalo otra vez para cerrar la clase',
               textAlign: TextAlign.center,
               style: t.bodyMedium,
             ),
@@ -432,7 +432,9 @@ class _IniciarClaseLectorScreenState extends State<IniciarClaseLectorScreen>
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     return Text(
-      'El código sirve una sola vez y caduca en 5 minutos. La clase se cierra sola al terminar.',
+      'El código sirve para iniciar y cerrar la clase: escanéalo o tecléalo otra vez para cerrarla. '
+      'Con una clase activa puedes teclear el código directamente y pulsar [#]. '
+      'Se renueva solo y caduca en 5 minutos; la clase también se cierra sola al terminar.',
       textAlign: TextAlign.center,
       style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
     );
