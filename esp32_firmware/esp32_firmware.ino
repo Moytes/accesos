@@ -174,6 +174,15 @@ struct ValidacionResultado {
   String motivo;
   String alumnoNombre;
   String estadoAsistencia;
+  // Inicio de clase por escaneo del QR dinamico del profesor (sin pulsar [A])
+  String accion;
+  String claseId;
+  String reservacionId;
+  String materia;
+  String grupo;
+  String salon;
+  String profesor;
+  int duracionMin;
 };
 
 struct ClaseInicioResultado {
@@ -270,6 +279,10 @@ ClaseInicioResultado iniciarClaseEnServidor(const String& numeroEmpleado, const 
 ValidacionResultado cerrarClaseEnServidor(const String& claseId, const String& numeroEmpleado, const String& codigoQr);
 ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricula);
 void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr);
+void activarClase(const String& claseId, const String& reservacionId, const String& materia,
+                  const String& grupo, const String& profesor, int duracionMin);
+void mostrarRechazoInicioClase(const String& motivo);
+bool esRespuestaInicioClase(const ValidacionResultado& res);
 void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr);
 void ejecutarAsistenciaMatricula(const String& matricula);
 void verificarExpiracionClase();
@@ -479,7 +492,12 @@ void loop() {
   switch (res.estado) {
     case RESULTADO_CONCEDIDO:
       contadorAccesos++;
-      indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
+      if (esRespuestaInicioClase(res) && esUuidValido(res.claseId)) {
+        // QR dinamico del profesor escaneado sin pulsar [A]: inicia la clase
+        activarClase(res.claseId, res.reservacionId, res.materia, res.grupo, res.profesor, res.duracionMin);
+      } else {
+        indicarAccesoConcedido(res.tipo, res.categoria, res.alumnoNombre);
+      }
       break;
 
     case RESULTADO_REBOTE:
@@ -488,8 +506,12 @@ void loop() {
       break;
 
     case RESULTADO_DENEGADO:
-      contadorDenegados++;
-      indicarAccesoDenegado(res.motivo, res.categoria);
+      if (res.categoria == "inicio_clase") {
+        mostrarRechazoInicioClase(res.motivo);  // ya cuenta el denegado
+      } else {
+        contadorDenegados++;
+        indicarAccesoDenegado(res.motivo, res.categoria);
+      }
       break;
 
     default:
@@ -879,6 +901,14 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
   res.motivo = "";
   res.alumnoNombre = "";
   res.estadoAsistencia = "";
+  res.accion = "";
+  res.claseId = "";
+  res.reservacionId = "";
+  res.materia = "";
+  res.grupo = "";
+  res.salon = "";
+  res.profesor = "";
+  res.duracionMin = 90;
 
   JsonDocument doc;
   doc["codigoQr"] = payload.codigoQr;
@@ -916,6 +946,14 @@ ValidacionResultado validarQrEnServidor(const QrPayload& payload) {
   res.motivo           = String(respDoc["motivo"] | "");
   res.alumnoNombre     = String(respDoc["alumno"] | "");
   res.estadoAsistencia = String(respDoc["estadoAsistencia"] | "");
+  res.accion           = String(respDoc["accion"] | "");
+  res.claseId          = String(respDoc["claseId"] | "");
+  res.reservacionId    = String(respDoc["reservacionId"] | "");
+  res.materia          = String(respDoc["materia"] | "CLASE");
+  res.grupo            = String(respDoc["grupo"] | "");
+  res.salon            = String(respDoc["salon"] | "");
+  res.profesor         = String(respDoc["profesor"] | "");
+  res.duracionMin      = respDoc["duracionMin"] | 90;
 
   if (res.httpCode == 200 && (respDoc["success"] | false)) {
     res.estado = RESULTADO_CONCEDIDO;
@@ -1066,6 +1104,64 @@ ValidacionResultado registrarAsistenciaMatriculaEnServidor(const String& matricu
   return res;
 }
 
+// Una respuesta de /accesos/validar corresponde a un inicio de clase cuando el
+// servidor reconocio el QR dinamico del profesor.
+bool esRespuestaInicioClase(const ValidacionResultado& res) {
+  return res.categoria == "inicio_clase" ||
+         res.accion == "clase_iniciada" ||
+         res.accion == "clase_en_curso";
+}
+
+// Activa la ventana de clase en el lector (compartido por teclado y escaneo).
+void activarClase(const String& claseId, const String& reservacionId, const String& materia,
+                  const String& grupo, const String& profesor, int duracionMin) {
+  claseActiva              = true;
+  claseActivaId            = claseId;
+  claseActivaReservacionId = reservacionId;
+  claseActivaMateria       = materia;
+  claseActivaGrupo         = grupo;
+  claseActivaSegundaPasada = false;
+  int mins = constrain(duracionMin, 15, 240);
+  claseActivaExpiraMs      = millis() + (unsigned long)mins * 60000UL;
+
+  Serial.printf("[CLASE] INICIADA: %s (%s) | Prof=%s | ID=%s | Expira en %d min\n",
+                claseActivaMateria.c_str(), claseActivaGrupo.c_str(),
+                profesor.c_str(), claseActivaId.c_str(), mins);
+
+  unsigned long inicioMs = millis();
+  digitalWrite(BUZZER_PIN, LOW);
+  setIndicadoresVerdeRojo(true, false);
+  mostrarLcd("\x01 CLASE INICIADA", claseActivaMateria);
+  beep(250, 1);
+  indicadorActivo = true;
+  indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+}
+
+// Rechazo de inicio de clase (teclado o escaneo): mismos textos en ambos flujos.
+void mostrarRechazoInicioClase(const String& motivo) {
+  contadorDenegados++;
+  digitalWrite(BUZZER_PIN, LOW);
+  setIndicadoresVerdeRojo(false, true);
+  if (motivo == "zona_no_autorizada") {
+    mostrarLcd("\x02 ACCESO DENEG.", "SOLO PROFESORES");
+  } else if (motivo == "no_encontrado") {
+    mostrarLcd("\x02 NO ENCONTRADO", "CODIGO INVALIDO");
+  } else if (motivo == "usuario_inactivo") {
+    mostrarLcd("\x02 ACCESO DENEG.", "CUENTA INACTIVA");
+  } else if (motivo == "sin_reserva_activa") {
+    mostrarLcd("\x02 NO INICIADA", "SIN CLASE ASIG.");
+  } else if (motivo == "expirado") {
+    mostrarLcd("\x02 NO INICIADA", "CODIGO EXPIRADO");
+  } else if (motivo == "sin_usos_disponibles") {
+    mostrarLcd("\x02 NO INICIADA", "CODIGO YA USADO");
+  } else {
+    mostrarLcd("\x02 NO INICIADA", motivo);
+  }
+  beep(150, 3);
+  indicadorActivo = true;
+  indicadorApagarEnMs = millis() + FOCO_ROJO_MS;
+}
+
 void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr) {
   if (!verificarRedAntesDeEnvio()) return;
 
@@ -1073,47 +1169,12 @@ void ejecutarInicioClase(const String& numeroEmpleado, const String& codigoQr) {
   ClaseInicioResultado res = iniciarClaseEnServidor(numeroEmpleado, codigoQr);
 
   if (res.estado == RESULTADO_CONCEDIDO) {
-    claseActiva              = true;
-    claseActivaId            = res.claseId;
-    claseActivaReservacionId = res.reservacionId;
-    claseActivaMateria       = res.materia;
-    claseActivaGrupo         = res.grupo;
-    claseActivaSegundaPasada = false;
-    int mins = constrain(res.duracionMin, 15, 240);
-    claseActivaExpiraMs      = millis() + (unsigned long)mins * 60000UL;
-
-    Serial.printf("[CLASE] INICIADA: %s (%s) | Prof=%s | ID=%s | Expira en %d min\n",
-                  claseActivaMateria.c_str(), claseActivaGrupo.c_str(),
-                  res.profesor.c_str(), claseActivaId.c_str(), mins);
-
-    unsigned long inicioMs = millis();
-    digitalWrite(BUZZER_PIN, LOW);
-    setIndicadoresVerdeRojo(true, false);
-    mostrarLcd("\x01 CLASE INICIADA", claseActivaMateria);
-    beep(250, 1);
-    indicadorActivo = true;
-    indicadorApagarEnMs = inicioMs + FOCO_VERDE_MS;
+    activarClase(res.claseId, res.reservacionId, res.materia, res.grupo, res.profesor, res.duracionMin);
     return;
   }
 
   if (res.estado == RESULTADO_DENEGADO) {
-    contadorDenegados++;
-    digitalWrite(BUZZER_PIN, LOW);
-    setIndicadoresVerdeRojo(false, true);
-    if (res.motivo == "zona_no_autorizada") {
-      mostrarLcd("\x02 ACCESO DENEG.", "SOLO PROFESORES");
-    } else if (res.motivo == "no_encontrado") {
-      mostrarLcd("\x02 NO ENCONTRADO", "NO.EMP INVALIDO");
-    } else if (res.motivo == "usuario_inactivo") {
-      mostrarLcd("\x02 ACCESO DENEG.", "CUENTA INACTIVA");
-    } else if (res.motivo == "sin_reserva_activa") {
-      mostrarLcd("\x02 NO INICIADA", "SIN CLASE ASIG.");
-    } else {
-      mostrarLcd("\x02 NO INICIADA", res.motivo);
-    }
-    beep(150, 3);
-    indicadorActivo = true;
-    indicadorApagarEnMs = millis() + FOCO_ROJO_MS;
+    mostrarRechazoInicioClase(res.motivo);
     return;
   }
 
@@ -1156,7 +1217,7 @@ void ejecutarCierreClase(const String& numeroEmpleado, const String& codigoQr) {
     if (res.motivo == "zona_no_autorizada") {
       mostrarLcd("\x02 NO AUTORIZADO", "FALTA TITULAR");
     } else if (res.motivo == "no_encontrado") {
-      mostrarLcd("\x02 NO ENCONTRADO", "NO.EMP INVALIDO");
+      mostrarLcd("\x02 NO ENCONTRADO", "CODIGO INVALIDO");
     } else {
       mostrarLcd("\x02 ERROR CIERRE", "INTENTE DE NUEVO");
     }
@@ -1572,13 +1633,13 @@ void mostrarLcdEstadoReposo() {
     mostrarLcd("SIN CONEXION", "SERVIDOR OFFLINE");
   } else if (estadoTeclado == TECLADO_INGRESO_PROFE) {
     if (bufferTeclado.length() == 0) {
-      mostrarLcd("INICIAR CLASE", "NO.EMP:# O QR");
+      mostrarLcd("INICIAR CLASE", "CODIGO:# O QR");
     } else {
       mostrarLcd("INICIAR CLASE", formatearBufferLcd(bufferTeclado), false);
     }
   } else if (estadoTeclado == TECLADO_CERRAR_CLASE) {
     if (bufferTeclado.length() == 0) {
-      mostrarLcd("CERRAR CLASE", "NO.EMP:# O QR");
+      mostrarLcd("CERRAR CLASE", "CODIGO:# O QR");
     } else {
       mostrarLcd("CERRAR CLASE", formatearBufferLcd(bufferTeclado), false);
     }

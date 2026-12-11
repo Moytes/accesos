@@ -45,6 +45,7 @@ import 'package:acceso/service/psicologia_slots.dart';
 import 'package:acceso/screens/asistencia_materia.dart';
 import 'package:acceso/screens/asistencias_materias_screen.dart';
 import 'package:acceso/screens/homeprofesor.dart';
+import 'package:acceso/screens/iniciar_clase_lector_screen.dart';
 import 'package:acceso/screens/justificantes_alumno_screen.dart';
 import 'package:acceso/screens/justificantes_profesor_screen.dart';
 import 'package:acceso/screens/justificantes_tutor_screen.dart';
@@ -347,6 +348,21 @@ Future<http.Response> harnessHandler(http.Request req) async {
           .add(const Duration(minutes: 3))
           .toUtc()
           .toIso8601String(),
+    }, 201);
+  }
+  if (req.method == 'POST' && m(r'^/qr/inicio-clase$')) {
+    return _json({
+      'id': 'ic-1',
+      'codigo': 'PIN_123456_a1b2c3d4',
+      'codigo_numerico': '123456',
+      'expira_at': DateTime.now()
+          .add(const Duration(minutes: 5))
+          .toUtc()
+          .toIso8601String(),
+      'segundos_vigencia': 300,
+      'clase_id': kClaseId,
+      'materia': kMateriaLarga,
+      'grupo': 'TI-401',
     }, 201);
   }
   if (m(r'/no-leidos-count$') ||
@@ -903,6 +919,15 @@ List<HarnessScreen> harnessScreens() => [
         'QR del alumno (QRScreen)',
         'alumno',
         () => const QRScreen(userId: kAlumnoId),
+      ),
+      HarnessScreen(
+        'Profesor: Iniciar en el lector (IniciarClaseLectorScreen)',
+        'profesor',
+        () => const IniciarClaseLectorScreen(
+          claseId: kClaseId,
+          nombreMateria: kMateriaLarga,
+          grupo: 'TI-401',
+        ),
       ),
     ];
 

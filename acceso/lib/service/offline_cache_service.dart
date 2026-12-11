@@ -14,6 +14,7 @@ class OfflineCacheService {
   static const List<String> _sensitiveKeywords = [
     'qr/generate',
     'qr/clase',
+    'qr/inicio-clase',
     'qr_dynamic',
     'notas_clinicas',
     'citas_psicologicas_notas',

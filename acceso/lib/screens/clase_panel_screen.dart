@@ -6,6 +6,7 @@ import '../widgets/lista_asistencia_dialog.dart';
 import 'alumnos_materia.dart';
 import 'asistencias_materias_screen.dart';
 import 'calificaciones_screens.dart';
+import 'iniciar_clase_lector_screen.dart';
 import 'justificantes_profesor_screen.dart';
 import 'qralumnos.dart';
 import 'temas_clase_screen.dart';
@@ -68,6 +69,20 @@ class _ClasePanelScreenState extends State<ClasePanelScreen>
           title: widget.materiaNombre,
           subtitle: 'Grupo ${widget.grupo}',
           actions: [
+            AppAction(
+              icon: Icons.sensors,
+              label: 'Iniciar en el lector',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => IniciarClaseLectorScreen(
+                    claseId: widget.claseId,
+                    nombreMateria: widget.materiaNombre,
+                    grupo: widget.grupo,
+                  ),
+                ),
+              ),
+            ),
             AppAction(
               icon: Icons.download,
               label: 'Lista oficial',

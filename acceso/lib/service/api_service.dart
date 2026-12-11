@@ -566,6 +566,24 @@ class ApiService {
     }
   }
 
+  /// Genera el código DINÁMICO de inicio de clase (6 dígitos + QR) para el
+  /// lector. Es sensible y de un solo uso: NUNCA se cachea ni se encola
+  /// offline (requiere conexión). Un código nuevo revoca el anterior.
+  Future<ApiResult<Map<String, dynamic>>> generarCodigoInicioClaseResult({
+    required String claseId,
+    String? reservacionId,
+  }) =>
+      _mutateResult<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/qr/inicio-clase',
+        body: {
+          'claseId': claseId,
+          if (reservacionId != null && reservacionId.isNotEmpty)
+            'reservacionId': reservacionId,
+        },
+        parser: (d) => Map<String, dynamic>.from(d as Map),
+      );
+
   Future<Map<String, dynamic>?> generateClaseQr({
     required String claseId,
     String? reservacionId,
