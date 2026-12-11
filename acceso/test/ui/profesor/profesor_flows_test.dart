@@ -31,7 +31,12 @@ void _instalarMocks(
   ApiClient().configureForTest(
     token: 't',
     httpClient: MockClient((req) async {
-      _reqs.add(_Req(req.method, req.url.path, req.body));
+      _reqs.add(_Req(
+          req.method,
+          req.url.query.isEmpty
+              ? req.url.path
+              : '${req.url.path}?${req.url.query}',
+          req.body));
       final path = req.url.path.replaceFirst(RegExp(r'^.*?/api'), '');
       for (final e in (extra ?? const {}).entries) {
         final parts = e.key.split(' ');

@@ -150,63 +150,135 @@ final Map<String, dynamic> _datosAlumno = {
   ],
 };
 
+Map<String, dynamic> _sesionFx(
+  String id,
+  String claseId,
+  String materia,
+  String grupo,
+  String fecha,
+  String estado, {
+  String? comentario,
+}) =>
+    {
+      'id': id,
+      'clase_id': claseId,
+      'materia': materia,
+      'grupo': grupo,
+      'fecha_falta': fecha,
+      'estado_profesor': estado,
+      'profesor_id': kProfesorId,
+      'profesor_comentario': comentario,
+      'fecha_revision_profesor': null,
+    };
+
+/// JSON con el contrato real del backend (estado_tutor, users, detalles...).
 final List<Map<String, dynamic>> _justificantes = [
   {
     'id': 'j-1',
+    'alumno_id': 'a-1',
     'user_id': kAlumnoId,
-    'alumno_nombre': 'María Fernanda López Hernández',
-    'matricula': '2021000123',
-    'grupo': 'TI-401',
-    'estado': 'pendiente',
     'titulo': 'Justificante por cita médica en el hospital general',
     'asunto': 'Cita médica programada con especialista en traumatología.',
-    'comentario_tutor': '',
-    'imagenes_urls': <String>[],
-    'fechas_faltas': ['2026-11-20', '2026-11-21'],
-    'clase_ids': [kClaseId],
+    'imagen_url': null,
+    'estado_tutor': 'pendiente',
+    'tutor_id': null,
+    'tutor_comentario': null,
+    'tutor_nombre': null,
+    'fecha_envio': '2026-11-22T10:00:00Z',
+    'fecha_revision': null,
+    'clases_ids': '$kClaseId,clase-2',
+    'fechas_faltas': '2026-11-20,2026-11-21',
+    'clase_id': kClaseId,
+    'estado': 'pendiente',
+    'users': {
+      'nombre': 'María Fernanda López Hernández',
+      'matricula': '2021000123',
+      'grupo': 'TI-401',
+      'correo': 'maria.lopez@uteq.edu.mx',
+    },
     'detalles': [
-      {
-        'id': 'd-1',
-        'clase_id': kClaseId,
-        'materia_nombre': kMateriaLarga,
-        'fecha_falta': '2026-11-20',
-        'estado_profesor': 'pendiente',
-      },
-      {
-        'id': 'd-2',
-        'clase_id': 'clase-2',
-        'materia_nombre': 'Bases de Datos',
-        'fecha_falta': '2026-11-21',
-        'estado_profesor': 'pendiente',
-      },
+      _sesionFx(
+          'd-1', kClaseId, kMateriaLarga, 'TI-401', '2026-11-20', 'pendiente'),
+      _sesionFx('d-2', 'clase-2', 'Bases de Datos', 'TI-401', '2026-11-21',
+          'pendiente'),
     ],
-    'created_at': '2026-11-22T10:00:00Z',
   },
   {
     'id': 'j-2',
-    'user_id': kAlumnoId,
-    'alumno_nombre': 'Carlos Alberto Ramírez',
-    'matricula': '2021000456',
-    'grupo': 'TI-401',
-    'estado': 'aprobado',
+    'alumno_id': 'a-2',
+    'user_id': 'alu-2',
     'titulo': 'Trámite oficial',
     'asunto': 'Trámite de visa.',
-    'comentario_tutor': 'Aprobado con evidencia.',
-    'imagenes_urls': <String>[],
-    'fechas_faltas': ['2026-11-10'],
-    'clase_ids': [kClaseId],
+    'imagen_url': null,
+    'estado_tutor': 'aprobado',
+    'tutor_id': kTutorId,
+    'tutor_comentario': 'Aprobado con evidencia.',
+    'tutor_nombre': 'Roberto Sánchez',
+    'fecha_envio': '2026-11-11T09:00:00Z',
+    'fecha_revision': '2026-11-11T15:00:00Z',
+    'clases_ids': kClaseId,
+    'fechas_faltas': '2026-11-10',
+    'clase_id': kClaseId,
+    'estado': 'aplicado',
+    'users': {
+      'nombre': 'Carlos Alberto Ramírez',
+      'matricula': '2021000456',
+      'grupo': 'TI-401',
+      'correo': 'carlos.ramirez@uteq.edu.mx',
+    },
     'detalles': [
-      {
-        'id': 'd-3',
-        'clase_id': kClaseId,
-        'materia_nombre': kMateriaLarga,
-        'fecha_falta': '2026-11-10',
-        'estado_profesor': 'aplicado',
-      },
+      _sesionFx(
+          'd-3', kClaseId, kMateriaLarga, 'TI-401', '2026-11-10', 'aplicado',
+          comentario: 'Justificado.'),
     ],
-    'created_at': '2026-11-11T09:00:00Z',
+    'clases_del_profesor': [
+      {'clase_id': kClaseId, 'nombre': kMateriaLarga, 'grupo': 'TI-401'},
+    ],
+  },
+  {
+    'id': 'j-3',
+    'alumno_id': 'a-3',
+    'user_id': 'alu-3',
+    'titulo': 'Incapacidad médica',
+    'asunto': 'Reposo por infección respiratoria durante tres días.',
+    'imagen_url': null,
+    'estado_tutor': 'aprobado',
+    'tutor_id': kTutorId,
+    'tutor_comentario': 'Incapacidad verificada.',
+    'tutor_nombre': 'Roberto Sánchez',
+    'fecha_envio': '2026-11-24T08:00:00Z',
+    'fecha_revision': '2026-11-24T16:30:00Z',
+    'clases_ids': '$kClaseId,clase-2,clase-9',
+    'fechas_faltas': '2026-11-23,2026-11-24,2026-11-25',
+    'clase_id': kClaseId,
+    'estado': 'aprobado',
+    'users': {
+      'nombre': 'Luis Ángel Torres Mendoza',
+      'matricula': '2021000789',
+      'grupo': 'TI-401',
+      'correo': 'luis.torres@uteq.edu.mx',
+    },
+    'detalles': [
+      _sesionFx(
+          'd-4', kClaseId, kMateriaLarga, 'TI-401', '2026-11-23', 'pendiente'),
+      _sesionFx('d-5', 'clase-2', 'Bases de Datos', 'TI-401', '2026-11-24',
+          'pendiente'),
+      // Sesión de OTRO profesor: no debe verla el profesor de kProfesorId.
+      _sesionFx('d-6', 'clase-9', 'Química Orgánica', 'TI-401', '2026-11-25',
+          'pendiente'),
+    ],
+    'clases_del_profesor': [
+      {'clase_id': kClaseId, 'nombre': kMateriaLarga, 'grupo': 'TI-401'},
+      {'clase_id': 'clase-2', 'nombre': 'Bases de Datos', 'grupo': 'TI-401'},
+    ],
   },
 ];
+
+/// Lo que devuelve el endpoint del profesor: solo justificantes avalados.
+List<Map<String, dynamic>> get _justificantesProfesor => [
+      for (final j in _justificantes)
+        if (j['estado_tutor'] == 'aprobado') j,
+    ];
 
 // --- MockClient por rutas ---------------------------------------------------
 
@@ -336,7 +408,10 @@ Future<http.Response> harnessHandler(http.Request req) async {
   if (m(r'^/justificantes/alumno/[^/]+/faltas-agrupadas$')) {
     return _json([]);
   }
-  if (m(r'^/justificantes/(alumno|tutor|profesor)/[^/]+(/aprobados)?$')) {
+  if (m(r'^/justificantes/profesor/[^/]+/aprobados$')) {
+    return _json(_justificantesProfesor);
+  }
+  if (m(r'^/justificantes/(alumno|tutor)/[^/]+$')) {
     return _json(_justificantes);
   }
   if (m(r'^/academico/materias/[^/]+/grupos$') && !harnessDatosLegacy) {
@@ -433,9 +508,6 @@ Future<http.Response> harnessHandler(http.Request req) async {
         'tema': 'Manejo de estado'
       },
     ]);
-  }
-  if (m(r'^/justificantes/profesor/[^/]+/aprobados$') && !harnessDatosLegacy) {
-    return _json(_justificantes);
   }
   if (m(r'^/academico/alumnos/[^/]+/clases/[^/]+/prediccion$') &&
       !harnessDatosLegacy) {

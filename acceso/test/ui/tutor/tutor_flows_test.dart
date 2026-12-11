@@ -160,35 +160,111 @@ void main() {
   });
 
   group('Justificantes del tutor', () {
-    testWidgets('filtro por defecto Pendientes; acciones solo en pendientes',
-        (tester) async {
-      applyViewConfig(tester, const Size(360, 800), 1.0);
+    Future<void> montar(WidgetTester tester,
+        {Size size = const Size(360, 800)}) async {
+      applyViewConfig(tester, size, 1.0);
       addTearDown(() => resetViewConfig(tester));
       await tester.pumpWidget(
           harnessApp(const JustificantesTutorScreen(tutorId: kTutorId)));
       await pumpFrames(tester);
-      expect(find.text('Aprobar'), findsOneWidget);
-      expect(find.text('Rechazar'), findsOneWidget);
-      expect(find.text('Pendiente'), findsWidgets);
-      // El aprobado no aparece en "Pendientes".
+    }
+
+    testWidgets(
+        'lista Pendientes por estado_tutor: nombre, matrícula, sesiones y fechas',
+        (tester) async {
+      await montar(tester);
+      // Datos del alumno desde users.*; resumen y rango legibles.
+      expect(find.text('María Fernanda López Hernández'), findsOneWidget);
+      expect(find.text('2021000123 · TI-401'), findsOneWidget);
+      expect(find.text('2 sesiones · 2 materias'), findsOneWidget);
+      expect(find.text('20–21 nov 2026'), findsOneWidget);
+      expect(find.textContaining('Recibido:'), findsOneWidget);
+      expect(find.text('MF'), findsOneWidget);
+      // Las acciones ya no están en la lista (viven en el detalle).
+      expect(find.text('Aprobar'), findsNothing);
+      expect(find.text('Rechazar'), findsNothing);
+      // Aprobados NO aparecen en Pendientes.
       expect(find.text('Carlos Alberto Ramírez'), findsNothing);
+      expect(find.textContaining('Pendientes (1)'), findsOneWidget);
 
       await tester.tap(find.textContaining('Aprobados'));
       await pumpFrames(tester);
+      // Aprobado por el tutor aunque el profesor ya dictaminó (estado sintético
+      // 'aplicado'): sigue en Aprobados.
       expect(find.text('Carlos Alberto Ramírez'), findsOneWidget);
-      expect(find.text('Aprobar'), findsNothing);
-      expect(find.text('Rechazar'), findsNothing);
+      expect(find.text('Luis Ángel Torres Mendoza'), findsOneWidget);
+      expect(find.text('23–25 nov 2026'), findsOneWidget);
+      expect(find.text('María Fernanda López Hernández'), findsNothing);
+
+      await tester.tap(find.textContaining('Todos'));
+      await pumpFrames(tester);
+      expect(find.text('María Fernanda López Hernández'), findsOneWidget);
+      expect(find.text('Carlos Alberto Ramírez'), findsOneWidget);
       await unmountTree(tester);
     });
 
-    testWidgets('rechazar exige motivo y envía la revisión', (tester) async {
+    testWidgets(
+        'al tocar la tarjeta abre el detalle con materias y seguimiento',
+        (tester) async {
+      await montar(tester);
+      await tester.tap(find.text('María Fernanda López Hernández'));
+      await pumpFrames(tester);
+      expect(find.text('Detalle del justificante'), findsOneWidget);
+      expect(find.text('Matrícula: 2021000123'), findsOneWidget);
+      expect(find.text('maria.lopez@uteq.edu.mx'), findsOneWidget);
+      expect(find.text('Justificante por cita médica en el hospital general'),
+          findsOneWidget);
+      expect(
+          find.text(
+              'Cita médica programada con especialista en traumatología.'),
+          findsOneWidget);
+      // Sesiones agrupadas por fecha con materia · grupo.
+      expect(find.text('Viernes 20 de noviembre'), findsOneWidget);
+      expect(find.text('Sábado 21 de noviembre'), findsOneWidget);
+      expect(find.text('$kMateriaLarga · TI-401'), findsOneWidget);
+      expect(find.text('Bases de Datos · TI-401'), findsOneWidget);
+      // Línea de tiempo.
+      await tester.scrollUntilVisible(
+        find.text('Revisión del tutor pendiente'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Enviado'), findsOneWidget);
+      expect(find.text('Revisión del tutor pendiente'), findsOneWidget);
+      // Barra inferior fija con las dos acciones.
+      expect(find.text('Aprobar'), findsOneWidget);
+      expect(find.text('Rechazar'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('el detalle de un aprobado no ofrece acciones y muestra aval',
+        (tester) async {
+      await montar(tester);
+      await tester.tap(find.textContaining('Aprobados'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Carlos Alberto Ramírez'));
+      await pumpFrames(tester);
+      expect(find.text('Detalle del justificante'), findsOneWidget);
+      expect(find.text('Aprobar'), findsNothing);
+      expect(find.text('Rechazar'), findsNothing);
+      expect(find.text('Profesor: Justificado.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Aprobado por el tutor'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Roberto Sánchez'), findsOneWidget);
+      expect(find.textContaining('Aprobado con evidencia.'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('rechazar desde el detalle exige motivo y envía la revisión',
+        (tester) async {
       _instalarMocks(extra: {
         'PATCH /justificantes/[^/]+/revisar': (r) => http.Response('{}', 200),
       });
-      applyViewConfig(tester, const Size(360, 800), 1.0);
-      addTearDown(() => resetViewConfig(tester));
-      await tester.pumpWidget(
-          harnessApp(const JustificantesTutorScreen(tutorId: kTutorId)));
+      await montar(tester);
+      await tester.tap(find.text('María Fernanda López Hernández'));
       await pumpFrames(tester);
       await tester.tap(find.text('Rechazar'));
       await pumpFrames(tester);
@@ -207,17 +283,21 @@ void main() {
       final body = jsonDecode(llamadas.first.body) as Map<String, dynamic>;
       expect(body['nuevoEstado'], 'rechazado');
       expect(body['comentario'], 'Evidencia ilegible');
+      // Vuelve a la lista y la recarga.
+      expect(find.text('Detalle del justificante'), findsNothing);
+      expect(
+          _con('GET', '/justificantes/tutor/').length, greaterThanOrEqualTo(2));
       await unmountTree(tester);
     });
 
-    testWidgets('aprobar (motivo opcional) envía la revisión', (tester) async {
+    testWidgets(
+        'aprobar desde el detalle (observación opcional) envía la revisión',
+        (tester) async {
       _instalarMocks(extra: {
         'PATCH /justificantes/[^/]+/revisar': (r) => http.Response('{}', 200),
       });
-      applyViewConfig(tester, const Size(360, 800), 1.0);
-      addTearDown(() => resetViewConfig(tester));
-      await tester.pumpWidget(
-          harnessApp(const JustificantesTutorScreen(tutorId: kTutorId)));
+      await montar(tester);
+      await tester.tap(find.text('María Fernanda López Hernández'));
       await pumpFrames(tester);
       await tester.tap(find.text('Aprobar'));
       await pumpFrames(tester);
@@ -228,8 +308,52 @@ void main() {
       final llamadas = _con('PATCH', '/justificantes/j-1/revisar');
       expect(llamadas, hasLength(1));
       expect(jsonDecode(llamadas.first.body)['nuevoEstado'], 'aprobado');
+      expect(find.text('Detalle del justificante'), findsNothing);
       await unmountTree(tester);
     });
+
+    testWidgets('403 sin permiso muestra el mensaje y no cierra el detalle',
+        (tester) async {
+      _instalarMocks(extra: {
+        'PATCH /justificantes/[^/]+/revisar': (r) =>
+            http.Response(jsonEncode({'message': 'Sin permiso'}), 403),
+      });
+      await montar(tester);
+      await tester.tap(find.text('María Fernanda López Hernández'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Aprobar'));
+      await pumpFrames(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Aprobar')));
+      await pumpFrames(tester);
+      expect(find.text('Detalle del justificante'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    for (final (size, escala) in [
+      (const Size(320, 640), 2.0),
+      (const Size(320, 640), 1.3),
+      (const Size(800, 1100), 1.0),
+    ]) {
+      testWidgets('sin desbordes: lista y detalle $size x$escala',
+          (tester) async {
+        applyViewConfig(tester, size, escala);
+        addTearDown(() => resetViewConfig(tester));
+        await tester.pumpWidget(
+            harnessApp(const JustificantesTutorScreen(tutorId: kTutorId)));
+        await pumpFrames(tester);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('María Fernanda López Hernández'));
+        await pumpFrames(tester);
+        expect(find.text('Detalle del justificante'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+        await pumpFrames(tester);
+        expect(tester.takeException(), isNull);
+        await unmountTree(tester);
+      });
+    }
   });
 
   testWidgets('lista oficial desde el Inicio del tutor llama al endpoint',

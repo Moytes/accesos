@@ -1380,11 +1380,16 @@ class ApiService {
         dedupeKey: 'just_rev_$justificanteId',
       );
 
+  /// Justificantes avalados por el tutor para el profesor. Con [historial]
+  /// incluye también los ya dictaminados (`?historial=true`).
   Future<List<Map<String, dynamic>>> getJustificantesAprobadosByProfesor(
-          String profesorId) =>
+          String profesorId,
+          {bool historial = false}) =>
       _getWithOfflineCache(
-        cacheKey: 'just_prof_$profesorId',
-        path: '/justificantes/profesor/$profesorId/aprobados',
+        cacheKey:
+            historial ? 'just_prof_hist_$profesorId' : 'just_prof_$profesorId',
+        path: '/justificantes/profesor/$profesorId/aprobados'
+            '${historial ? '?historial=true' : ''}',
         parser: _asMapList,
         fallback: const [],
       );
