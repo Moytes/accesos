@@ -7,7 +7,7 @@ Generado por `test/ui/responsive_baseline_test.dart` (harness: `test/ui/responsi
 - Mecanismo: `tester.view.physicalSize` (DPR 1.0) + `tester.platformDispatcher.textScaleFactorTestValue`.
 - Datos: MockClient con datos de ejemplo por rol (nombres largos a propósito). Fuente de medición: Roboto (SDK) (con Ahem cada glifo mide 1 em y los desbordes se sobreestiman).
 
-**Combinaciones: 690. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
+**Combinaciones: 720. Con overflow: 0. Hallazgos únicos por combinación (suma): 0.**
 
 Para regenerar: `flutter test test/ui/responsive_baseline_test.dart`.
 
@@ -58,6 +58,8 @@ Cada celda: escala 1.0 / 1.3 / 2.0.
 | Tutor: pestaña Más | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: Materias del grupo (MateriasScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Tutor: Ficha del alumno en solo lectura | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Alumno: Detalle de aviso (AnuncioDetalleScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Calificaciones de la clase (CalificacionesClaseScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
 | Profesor: Temas por fecha (TemasClaseScreen) | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK | OK / OK / OK |
@@ -227,6 +229,14 @@ Sin desbordes en 15 combinaciones.
 Sin desbordes en 15 combinaciones.
 
 ### Tutor: Ficha del alumno en solo lectura (rol: tutor)
+
+Sin desbordes en 15 combinaciones.
+
+### Psicólogo: Agenda (PsicologoDashboardScreen) (rol: psicologo)
+
+Sin desbordes en 15 combinaciones.
+
+### Alumno: Psicología agendar cita (AgendarCitaScreen) (rol: alumno)
 
 Sin desbordes en 15 combinaciones.
 
@@ -869,6 +879,36 @@ Sin desbordes en 15 combinaciones.
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.0 | OK |  |
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 1.3 | OK |  |
 | Tutor: Ficha del alumno en solo lectura | 1024x768 | 2.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 320x568 | 1.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 320x568 | 1.3 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 320x568 | 2.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 360x800 | 1.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 360x800 | 1.3 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 360x800 | 2.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 412x915 | 1.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 412x915 | 1.3 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 412x915 | 2.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 600x960 | 1.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 600x960 | 1.3 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 600x960 | 2.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 1024x768 | 1.0 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 1024x768 | 1.3 | OK |  |
+| Psicólogo: Agenda (PsicologoDashboardScreen) | 1024x768 | 2.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 320x568 | 1.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 320x568 | 1.3 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 320x568 | 2.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 360x800 | 1.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 360x800 | 1.3 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 360x800 | 2.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 412x915 | 1.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 412x915 | 1.3 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 412x915 | 2.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 600x960 | 1.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 600x960 | 1.3 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 600x960 | 2.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 1024x768 | 1.0 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 1024x768 | 1.3 | OK |  |
+| Alumno: Psicología agendar cita (AgendarCitaScreen) | 1024x768 | 2.0 | OK |  |
 | Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 1.0 | OK |  |
 | Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 1.3 | OK |  |
 | Alumno: Detalle de aviso (AnuncioDetalleScreen) | 320x568 | 2.0 | OK |  |

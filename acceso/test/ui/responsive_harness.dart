@@ -39,7 +39,9 @@ import 'package:acceso/screens/entradas_salidas.dart';
 import 'package:acceso/screens/noticias_screen.dart';
 import 'package:acceso/screens/notificaciones_screen.dart';
 import 'package:acceso/screens/profile_screen.dart';
+import 'package:acceso/screens/psicologia_agendar_screen.dart';
 import 'package:acceso/screens/psicologia_screens.dart';
+import 'package:acceso/service/psicologia_slots.dart';
 import 'package:acceso/screens/asistencia_materia.dart';
 import 'package:acceso/screens/asistencias_materias_screen.dart';
 import 'package:acceso/screens/homeprofesor.dart';
@@ -327,6 +329,13 @@ final List<Map<String, dynamic>> kAlertasFaltasEjemplo = [
 
 /// Respuestas de ejemplo para los endpoints que usan las pantallas del harness.
 /// Todo lo no reconocido responde `[]` (igual que el resto de pruebas del repo).
+/// Fecha ISO (yyyy-MM-dd) a [dias] días de hoy (datos de ejemplo que no caducan).
+String _isoEnDias(int dias) {
+  final n = DateTime.now();
+  final d = DateTime(n.year, n.month, n.day + dias);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
 Future<http.Response> harnessHandler(http.Request req) async {
   final path = req.url.path.replaceFirst(RegExp(r'^.*?/api'), '');
   bool m(String pattern) => RegExp(pattern).hasMatch(path);
@@ -606,19 +615,81 @@ Future<http.Response> harnessHandler(http.Request req) async {
     return _json([
       {
         'id': 'cita-1',
+        'psicologo_id': 'psi-1',
         'estado': 'agendada',
-        'fecha': '2026-12-20',
-        'hora_inicio': '10:00',
-        'hora_fin': '10:45',
+        'fecha': _isoEnDias(3),
+        'hora_inicio': '10:00:00',
+        'hora_fin': '10:50:00',
+        'motivo': 'Ansiedad por exámenes',
         'psicologo_nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+        'psicologo_correo': 'ana.ruiz@uteq.edu.mx',
       },
       {
         'id': 'cita-2',
+        'psicologo_id': 'psi-2',
         'estado': 'completada',
-        'fecha': '2026-11-02',
-        'hora_inicio': '09:00',
-        'hora_fin': '09:45',
-        'psicologo_nombre': 'Dr. Beto',
+        'fecha': _isoEnDias(-38),
+        'hora_inicio': '09:00:00',
+        'hora_fin': '09:50:00',
+        'psicologo_nombre': 'Dr. Beto Salinas',
+        'psicologo_correo': 'beto.salinas@uteq.edu.mx',
+      },
+      {
+        'id': 'cita-3',
+        'psicologo_id': 'psi-1',
+        'estado': 'cancelada',
+        'fecha': _isoEnDias(-10),
+        'hora_inicio': '11:00:00',
+        'hora_fin': '11:50:00',
+        'motivo_cancelacion': 'Cancelada por el estudiante',
+        'psicologo_nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+      },
+    ]);
+  }
+  if (m(r'^/psicologia/citas/psicologo/[^/]+$')) {
+    return _json([
+      {
+        'id': 'ag-1',
+        'alumno_id': kAlumnoId,
+        'estado': 'agendada',
+        'fecha': _isoEnDias(0),
+        'hora_inicio': '16:00:00',
+        'hora_fin': '16:50:00',
+        'motivo': 'Motivo-confidencial-1',
+        'alumno_nombre': 'María Fernanda López Hernández de la Cruz',
+        'alumno_matricula': '2021000123',
+        'alumno_grupo': 'TI-401',
+      },
+      {
+        'id': 'ag-2',
+        'alumno_id': 'alu-2',
+        'estado': 'agendada',
+        'fecha': _isoEnDias(0),
+        'hora_inicio': '17:00:00',
+        'hora_fin': '17:50:00',
+        'alumno_nombre': 'Carlos Pérez',
+        'alumno_matricula': '2021000456',
+        'alumno_grupo': 'TI-402',
+      },
+      {
+        'id': 'ag-3',
+        'alumno_id': 'alu-3',
+        'estado': 'agendada',
+        'fecha': _isoEnDias(1),
+        'hora_inicio': '09:00:00',
+        'hora_fin': '09:50:00',
+        'alumno_nombre': 'Lucía Torres',
+        'alumno_matricula': '2022000789',
+      },
+      {
+        'id': 'ag-4',
+        'alumno_id': 'alu-4',
+        'estado': 'completada',
+        'fecha': _isoEnDias(-5),
+        'hora_inicio': '10:00:00',
+        'hora_fin': '10:50:00',
+        'alumno_nombre': 'Jorge Ramírez',
+        'alumno_matricula': '2020000321',
       },
     ]);
   }
@@ -627,12 +698,38 @@ Future<http.Response> harnessHandler(http.Request req) async {
       {
         'psicologo_id': 'psi-1',
         'nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+        'correo': 'ana.ruiz@uteq.edu.mx',
         'disponibilidad': [
           {
             'id': 'b-1',
             'dia_semana': 1,
             'hora_inicio': '09:00:00',
             'hora_fin': '13:00:00'
+          },
+          {
+            'id': 'b-2',
+            'dia_semana': 3,
+            'hora_inicio': '15:00:00',
+            'hora_fin': '18:00:00'
+          },
+          {
+            'id': 'b-3',
+            'dia_semana': 5,
+            'hora_inicio': '09:00:00',
+            'hora_fin': '12:00:00'
+          },
+        ],
+      },
+      {
+        'psicologo_id': 'psi-2',
+        'nombre': 'Dr. Beto Salinas',
+        'correo': 'beto.salinas@uteq.edu.mx',
+        'disponibilidad': [
+          {
+            'id': 'b-4',
+            'dia_semana': 2,
+            'hora_inicio': '10:00:00',
+            'hora_fin': '14:00:00'
           },
         ],
       },
@@ -800,6 +897,7 @@ List<HarnessScreen> harnessScreens() => [
       ..._alumnoExtraScreens(),
       ..._profesorExtraScreens(),
       ..._tutorExtraScreens(),
+      ..._psicologiaExtraScreens(),
       ..._internasAppTopBarScreens(),
       HarnessScreen(
         'QR del alumno (QRScreen)',
@@ -1303,6 +1401,44 @@ List<HarnessScreen> _internasAppTopBarScreens() => [
         ),
       ),
     ];
+
+/// Pantallas de Psicología: agenda del psicólogo y flujo de agendar del alumno.
+List<HarnessScreen> _psicologiaExtraScreens() => [
+      HarnessScreen(
+        'Psicólogo: Agenda (PsicologoDashboardScreen)',
+        'psicologo',
+        () => const PsicologoDashboardScreen(
+            userId: 'psi-1', nombre: 'Dra. Ana Patricia Ruiz Domínguez'),
+      ),
+      HarnessScreen(
+        'Alumno: Psicología agendar cita (AgendarCitaScreen)',
+        'alumno',
+        () => AgendarCitaScreen(
+          alumnoId: kAlumnoId,
+          psicologo: kPsicologoEjemplo,
+        ),
+      ),
+    ];
+
+/// Psicólogo de ejemplo para el flujo de agendar.
+final PsicologoDisponible kPsicologoEjemplo = agruparPorPsicologo(
+  aplanarDisponibilidad([
+    {
+      'psicologo_id': 'psi-1',
+      'nombre': 'Dra. Ana Patricia Ruiz Domínguez',
+      'correo': 'ana.ruiz@uteq.edu.mx',
+      'disponibilidad': [
+        for (var d = 1; d <= 5; d++)
+          {
+            'id': 'x-$d',
+            'dia_semana': d,
+            'hora_inicio': '09:00:00',
+            'hora_fin': '13:00:00',
+          },
+      ],
+    },
+  ]),
+).single;
 
 /// Pantallas adicionales del rol Tutor (pestañas y flujo de solo lectura).
 List<HarnessScreen> _tutorExtraScreens() => [

@@ -2644,6 +2644,23 @@ class ApiService {
         parser: _asMapList,
       );
 
+  /// Horarios ocupados por citas agendadas de CUALQUIER alumno con ese psicólogo
+  /// (sin datos personales): `[{fecha:"yyyy-MM-dd", hora_inicio, hora_fin}]`.
+  /// [desde] y [hasta] son `yyyy-MM-dd`. La clave `psi_citas*` es sensible: no se
+  /// persiste (si el endpoint falla, la pantalla degrada a las citas propias).
+  Future<ApiResult<List<Map<String, dynamic>>>>
+      getHorariosOcupadosPsicologoResult(
+    String psicologoId,
+    String desde,
+    String hasta,
+  ) =>
+          _getResult<List<Map<String, dynamic>>>(
+            cacheKey: 'psi_citas_ocupados_$psicologoId',
+            path:
+                '/psicologia/psicologos/${Uri.encodeComponent(psicologoId)}/ocupados?desde=$desde&hasta=$hasta',
+            parser: _asMapList,
+          );
+
   Future<List<Map<String, dynamic>>> getAgendaPsicologo(
       String psicologoId) async {
     final r = await getAgendaPsicologoResult(psicologoId);

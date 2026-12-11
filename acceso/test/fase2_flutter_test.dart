@@ -172,6 +172,200 @@ void main() {
     });
   });
 
+  // ─── Agenda de psicología: ocupados, días, agrupación ──────────────────────
+  group('Psicología: franjas con ocupados, días y agenda', () {
+    final raw = <Map<String, dynamic>>[
+      {
+        'psicologo_id': 'psi-1',
+        'nombre': 'Dra. Ana Patricia Ruiz',
+        'correo': 'ana@uteq.edu.mx',
+        'disponibilidad': [
+          {'id': 'b-2', 'dia_semana': 3, 'hora_inicio': '15:00:00', 'hora_fin': '18:00:00'},
+          {'id': 'b-1', 'dia_semana': 1, 'hora_inicio': '09:00:00', 'hora_fin': '13:00:00'},
+        ],
+      },
+      {
+        'psicologo_id': 'psi-2',
+        'nombre': 'Dr. Beto',
+        'disponibilidad': [
+          {'id': 'b-3', 'dia_semana': 2, 'hora_inicio': '10:00:00', 'hora_fin': '12:00:00'},
+        ],
+      },
+    ];
+    final ahora = DateTime(2026, 12, 10, 8); // jueves
+    final lunes14 = DateTime(2026, 12, 14);
+
+    test('parseHorariosOcupados ignora filas inválidas y acepta HH:mm:ss', () {
+      final o = parseHorariosOcupados([
+        {'fecha': '2026-12-14', 'hora_inicio': '09:50:00', 'hora_fin': '10:40:00'},
+        {'fecha': '2026-12-14T00:00:00', 'hora_inicio': '11:00', 'hora_fin': '11:50'},
+        {'fecha': '2026-12-14', 'hora_inicio': 'x', 'hora_fin': '11:50'},
+        {'hora_inicio': '09:00', 'hora_fin': '09:50'},
+      ]);
+      expect(o, [
+        const HorarioOcupado('2026-12-14', 590, 640),
+        const HorarioOcupado('2026-12-14', 660, 710),
+      ]);
+    });
+
+    test('franjasDisponibles descuenta las ocupadas por OTROS alumnos', () {
+      final lunes = aplanarDisponibilidad(raw).firstWhere((b) => b.id == 'b-1');
+      final libres = franjasDisponibles(
+        bloque: lunes,
+        fecha: lunes14,
+        ahora: ahora,
+        ocupados: const [HorarioOcupado('2026-12-14', 540, 590)],
+        citasExistentes: [
+          {'fecha': '2026-12-14', 'hora_inicio': '10:40', 'hora_fin': '11:30', 'estado': 'agendada'},
+        ],
+      );
+      expect(libres.map((f) => f.inicio).toList(), ['09:50', '11:30']);
+    });
+
+    test('ocupados parciales (solape) bloquean la franja; otro día no', () {
+      final lunes = aplanarDisponibilidad(raw).firstWhere((b) => b.id == 'b-1');
+      final f = franjasDelBloque(
+        bloque: lunes,
+        fecha: lunes14,
+        ahora: ahora,
+        ocupados: const [
+          HorarioOcupado('2026-12-14', 600, 620), // 10:00-10:20 solapa 09:50-10:40
+          HorarioOcupado('2026-12-21', 540, 590), // otro lunes
+        ],
+      );
+      expect(f.map((e) => '${e.franja.inicio}:${e.ocupada}').toList(), [
+        '09:00:false',
+        '09:50:true',
+        '10:40:false',
+        '11:30:false',
+      ]);
+    });
+
+    test('ocupadosDeCitas ignora canceladas y filtra por psicólogo', () {
+      final o = ocupadosDeCitas([
+        {'psicologo_id': 'psi-1', 'fecha': '2026-12-14', 'hora_inicio': '09:00', 'hora_fin': '09:50', 'estado': 'agendada'},
+        {'psicologo_id': 'psi-1', 'fecha': '2026-12-14', 'hora_inicio': '10:00', 'hora_fin': '10:50', 'estado': 'cancelada'},
+        {'psicologo_id': 'psi-2', 'fecha': '2026-12-14', 'hora_inicio': '11:00', 'hora_fin': '11:50', 'estado': 'agendada'},
+      ], psicologoId: 'psi-1');
+      expect(o.single.inicioMin, 540);
+    });
+
+    test('franjasDelDia junta bloques, ordena y no ofrece pasadas de hoy', () {
+      final bloques = aplanarDisponibilidad(raw)
+          .where((b) => b.psicologoId == 'psi-1')
+          .toList();
+      final miercoles = DateTime(2026, 12, 16);
+      final f = franjasDelDia(bloques: bloques, fecha: miercoles, ahora: ahora);
+      expect(f.map((e) => e.franja.inicio).toList(), ['15:00', '15:50', '16:40']);
+      // Miércoles 16, 15:30: la franja de las 15:00 ya pasó.
+      final hoy = franjasDelDia(
+          bloques: bloques, fecha: miercoles, ahora: DateTime(2026, 12, 16, 15, 30));
+      expect(hoy.map((e) => e.franja.inicio).toList(), ['15:50', '16:40']);
+    });
+
+    test('diasDisponibles lista solo días de atención con franjas libres', () {
+      final bloques = aplanarDisponibilidad(raw)
+          .where((b) => b.psicologoId == 'psi-1')
+          .toList();
+      final dias = diasDisponibles(
+        bloques: bloques,
+        ahora: ahora,
+        horizonteDias: 14,
+        ocupados: const [
+          HorarioOcupado('2026-12-14', 540, 590),
+          // Miércoles 16 completamente ocupado.
+          HorarioOcupado('2026-12-16', 900, 1080),
+        ],
+      );
+      expect(dias.map((d) => d.fecha.day).toList(), [14, 16, 21, 23]);
+      expect(dias[0].libres, 3); // 4 franjas, 1 ocupada
+      expect(dias[0].total, 4);
+      expect(dias[1].completo, isTrue);
+      expect(dias[2].libres, 4);
+      expect(dias.every((d) => d.fecha.weekday == 1 || d.fecha.weekday == 3), isTrue);
+    });
+
+    test('agruparPorPsicologo: uno por psicólogo con resumen ordenado', () {
+      final g = agruparPorPsicologo(aplanarDisponibilidad(raw));
+      expect(g.length, 2);
+      final ana = g.firstWhere((p) => p.id == 'psi-1');
+      expect(ana.resumenHorarios, 'Lunes 09:00–13:00 · Miércoles 15:00–18:00');
+      expect(ana.diasQueAtiende, ['Lunes', 'Miércoles']);
+      expect(ana.correo, 'ana@uteq.edu.mx');
+    });
+
+    test('inicialesDe ignora títulos', () {
+      expect(inicialesDe('Dra. Ana Patricia Ruiz'), 'AP');
+      expect(inicialesDe('Dr. Beto'), 'B');
+      expect(inicialesDe('  '), '?');
+    });
+
+    test('CitaPsicologica: parseo, horario y próxima', () {
+      final c = CitaPsicologica.fromJson({
+        'id': 'c1',
+        'psicologo_id': 'psi-1',
+        'psicologo_nombre': 'Dra. Ana',
+        'psicologo_correo': 'ana@uteq.edu.mx',
+        'fecha': '2026-12-17T00:00:00',
+        'hora_inicio': '10:00:00',
+        'hora_fin': '10:50:00',
+        'estado': 'agendada',
+        'alumno_nombre': 'María',
+        'alumno_matricula': '123',
+        'es_seguimiento': true,
+      });
+      expect(c.horario, '10:00 – 10:50');
+      expect(c.duracionMin, 50);
+      expect(c.fecha, DateTime(2026, 12, 17));
+      expect(c.esSeguimiento, isTrue);
+      expect(c.esProxima(DateTime(2026, 12, 17, 10, 30)), isTrue);
+      expect(c.esProxima(DateTime(2026, 12, 17, 11)), isFalse);
+    });
+
+    List<CitaPsicologica> citas() => [
+          for (final j in [
+            {'id': 'a', 'fecha': '2026-12-12', 'hora_inicio': '10:00', 'hora_fin': '10:50', 'estado': 'agendada'},
+            {'id': 'b', 'fecha': '2026-12-11', 'hora_inicio': '09:00', 'hora_fin': '09:50', 'estado': 'agendada'},
+            {'id': 'c', 'fecha': '2026-12-11', 'hora_inicio': '12:00', 'hora_fin': '12:50', 'estado': 'agendada'},
+            {'id': 'd', 'fecha': '2026-11-02', 'hora_inicio': '09:00', 'hora_fin': '09:50', 'estado': 'completada'},
+            {'id': 'e', 'fecha': '2026-12-15', 'hora_inicio': '09:00', 'hora_fin': '09:50', 'estado': 'cancelada'},
+            {'id': 'f', 'fecha': '2026-12-10', 'hora_inicio': '07:00', 'hora_fin': '07:50', 'estado': 'agendada'},
+          ])
+            CitaPsicologica.fromJson(j),
+        ];
+
+    test('agruparCitasAlumno: próxima, próximas e historial', () {
+      final g = agruparCitasAlumno(citas(), ahora: DateTime(2026, 12, 10, 8, 30));
+      // 'f' (07:00) ya terminó: historial. La próxima es 'b'.
+      expect(g.proxima!.id, 'b');
+      expect(g.proximas.map((c) => c.id).toList(), ['c', 'a']);
+      expect(g.historial.map((c) => c.id).toList(), ['e', 'f', 'd']);
+    });
+
+    test('filtrarAgenda: próximas = agendadas de hoy en adelante', () {
+      final now = DateTime(2026, 12, 10, 20); // fin del día
+      expect(
+        filtrarAgenda(citas(), FiltroAgenda.proximas, ahora: now).map((c) => c.id).toSet(),
+        {'a', 'b', 'c', 'f'},
+      );
+      expect(
+        filtrarAgenda(citas(), FiltroAgenda.historial, ahora: now).map((c) => c.id).toSet(),
+        {'d', 'e'},
+      );
+      expect(filtrarAgenda(citas(), FiltroAgenda.todas, ahora: now).length, 6);
+    });
+
+    test('agruparCitasPorDia ordena por hora; KPIs hoy y semana', () {
+      final porDia = agruparCitasPorDia(citas());
+      expect(porDia[DateTime(2026, 12, 11)]!.map((c) => c.id).toList(), ['b', 'c']);
+      final hoy = DateTime(2026, 12, 10);
+      expect(citasActivasEnDia(citas(), hoy), 1);
+      // Semana lun 7 - dom 13: f (10), b y c (11), a (12); la cancelada del 15 no.
+      expect(citasActivasEnSemana(citas(), hoy), 4);
+      expect(inicioDeSemana(hoy), DateTime(2026, 12, 7));
+    });
+  });
+
   // ─── DEV-09: ApiResult ─────────────────────────────────────────────────────
   group('ApiResult (DEV-09)', () {
     test('403 => mensaje fijo de permiso', () {
@@ -337,6 +531,55 @@ void main() {
         final citas = await ApiService().getCitasAlumnoResult('al1');
         expect(citas.isSuccess, isFalse);
         expect(citas.networkError, isTrue);
+      });
+
+      test('horarios ocupados: consulta con rango, 404 falla y no se cachea',
+          () async {
+        late Uri visto;
+        ApiClient().configureForTest(
+          token: 't',
+          httpClient: MockClient((req) async {
+            visto = req.url;
+            return http.Response(
+              jsonEncode([
+                {
+                  'fecha': '2026-12-11',
+                  'hora_inicio': '09:00:00',
+                  'hora_fin': '09:50:00'
+                }
+              ]),
+              200,
+            );
+          }),
+        );
+        final ok = await ApiService().getHorariosOcupadosPsicologoResult(
+            'psi-1', '2026-12-10', '2027-03-10');
+        expect(visto.path, endsWith('/psicologia/psicologos/psi-1/ocupados'));
+        expect(visto.queryParameters,
+            {'desde': '2026-12-10', 'hasta': '2027-03-10'});
+        expect(parseHorariosOcupados(ok.data!).single.fecha, '2026-12-11');
+
+        ApiClient().configureForTest(
+          token: 't',
+          httpClient: MockClient(
+              (_) async => http.Response('{"message":"no existe"}', 404)),
+        );
+        final falla = await ApiService().getHorariosOcupadosPsicologoResult(
+            'psi-1', '2026-12-10', '2027-03-10');
+        expect(falla.isSuccess, isFalse);
+        expect(falla.isNotFound, isTrue);
+
+        // Clave sensible (psi_citas*): sin red tampoco hay caché.
+        ApiClient().configureForTest(
+          token: 't',
+          httpClient: MockClient((_) async {
+            throw const SocketException('sin red');
+          }),
+        );
+        final sinRed = await ApiService().getHorariosOcupadosPsicologoResult(
+            'psi-1', '2026-12-10', '2027-03-10');
+        expect(sinRed.isSuccess, isFalse);
+        expect(sinRed.networkError, isTrue);
       });
 
       test('login 403 sin roles conserva el mensaje del backend', () async {

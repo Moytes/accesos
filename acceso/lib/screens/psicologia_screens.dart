@@ -1,87 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../navigation/role_router.dart';
 import '../service/api_result.dart';
 import '../service/api_service.dart';
-import '../service/connectivity_service.dart';
 import '../service/psicologia_slots.dart';
 import '../service/screen_security_service.dart';
 import '../service/session_wrapper.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_semantic_colors.dart';
 import '../theme/app_spacing.dart';
 import '../ui/date_format.dart';
 import '../ui/ui.dart';
 import '../widgets/common_widgets.dart';
 import 'noticias_screen.dart';
 import 'profile_screen.dart';
+import 'psicologia_agendar_screen.dart';
+import 'psicologia_widgets.dart';
 import 'qralumnos.dart';
 
-String _diaNombreCompleto(dynamic d) {
-  switch (int.tryParse(d?.toString() ?? '') ?? 0) {
-    case 1:
-      return 'Lunes';
-    case 2:
-      return 'Martes';
-    case 3:
-      return 'Miércoles';
-    case 4:
-      return 'Jueves';
-    case 5:
-      return 'Viernes';
-    case 6:
-      return 'Sábado';
-    case 7:
-      return 'Domingo';
-    default:
-      return 'Día $d';
-  }
-}
+export 'psicologia_widgets.dart' show mensajeAgendarCita, mensajeCrearBloque;
 
-String _hhmm(Object? raw) {
-  final s = (raw ?? '').toString();
-  return s.length >= 5 ? s.substring(0, 5) : s;
-}
+/// "jueves 17 de diciembre" (o "Sin fecha" si el backend no la envía).
+String _fechaTexto(DateTime? f) => f == null ? 'Sin fecha' : fechaConDia(f);
 
-/// Mensaje claro para el resultado de agendar (409 traslape / 422 datos inválidos).
-String mensajeAgendarCita(ApiResult<dynamic> r) {
-  if (r.isConflict) {
-    final m = (r.message ?? '').trim();
-    return m.isNotEmpty
-        ? m
-        : 'Ese horario ya no está disponible (se traslapa con otra cita). Elige otra franja.';
-  }
-  if (r.isUnprocessable) {
-    final m = (r.message ?? '').trim();
-    return m.isNotEmpty
-        ? m
-        : 'No se puede agendar con esos datos (por ejemplo, una fecha u hora ya pasada).';
-  }
-  return r.userMessage;
-}
+String _nombrePsicologo(CitaPsicologica c) => c.psicologoNombre ?? 'Psicología';
 
-/// Mensaje claro para el resultado de crear un bloque de disponibilidad.
-String mensajeCrearBloque(ApiResult<dynamic> r) {
-  if (r.isConflict) {
-    final m = (r.message ?? '').trim();
-    return m.isNotEmpty
-        ? m
-        : 'Ese horario se traslapa con otro bloque que ya registraste.';
-  }
-  if (r.isUnprocessable) {
-    final m = (r.message ?? '').trim();
-    return m.isNotEmpty ? m : 'Revisa el día y las horas del bloque.';
-  }
-  return r.userMessage;
-}
+// ═══════════════════════════════════════════════════════════════════════════
+// ALUMNO
+// ═══════════════════════════════════════════════════════════════════════════
 
 class CitasAlumnoScreen extends StatefulWidget {
   final String alumnoId;
   final String? nombreAlumno;
 
+  /// Reloj inyectable para pruebas.
+  final DateTime Function()? reloj;
+
   const CitasAlumnoScreen({
     super.key,
     required this.alumnoId,
     this.nombreAlumno,
+    this.reloj,
   });
 
   @override
@@ -93,12 +51,15 @@ class _CitasAlumnoScreenState extends State<CitasAlumnoScreen>
   final ApiService _apiService = ApiService();
   late final TabController _tabs;
 
-  List<Map<String, dynamic>> _citas = [];
-  List<BloqueDisponibilidad> _bloques = [];
-  bool _isLoading = true;
-  bool _dispFromCache = false;
-  String? _errorCitas;
-  String? _errorDisp;
+  ApiResult<List<Map<String, dynamic>>>? _citasR;
+  ApiResult<List<Map<String, dynamic>>>? _dispR;
+  List<CitaPsicologica> _citas = [];
+  List<PsicologoDisponible> _psicologos = [];
+
+  /// Cita recién agendada (id o "fecha|hora") para destacarla en la lista.
+  String? _nuevaCitaKey;
+
+  DateTime _ahora() => (widget.reloj ?? DateTime.now)();
 
   @override
   void initState() {
@@ -113,448 +74,667 @@ class _CitasAlumnoScreenState extends State<CitasAlumnoScreen>
     super.dispose();
   }
 
-  Future<void> _cargar() async {
-    setState(() {
-      _isLoading = true;
-      _errorCitas = null;
-      _errorDisp = null;
-    });
+  /// [silent] conserva lo ya mostrado mientras refresca (pull-to-refresh).
+  Future<void> _cargar({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _citasR = null;
+        _dispR = null;
+      });
+    }
     final citasF = _apiService.getCitasAlumnoResult(widget.alumnoId);
     final dispF = _apiService.getDisponibilidadPsicologosResult();
     final citasR = await citasF;
     final dispR = await dispF;
     if (!mounted) return;
     setState(() {
-      _isLoading = false;
-      if (citasR.data != null) {
-        _citas = citasR.data!;
-      } else {
-        _errorCitas = citasR.userMessage;
-      }
-      if (dispR.data != null) {
-        _bloques = aplanarDisponibilidad(dispR.data!);
-        _dispFromCache = dispR.fromCache;
-      } else {
-        _errorDisp = dispR.userMessage;
-      }
+      _citasR = citasR;
+      _dispR = dispR;
+      _citas = (citasR.data ?? const [])
+          .map(CitaPsicologica.fromJson)
+          .toList(growable: false);
+      _psicologos = agruparPorPsicologo(
+        aplanarDisponibilidad(dispR.data ?? const []),
+      );
     });
   }
 
-  Future<void> _agendarDesdeBloque(BloqueDisponibilidad bloque) async {
-    final hoy = DateTime.now();
-    final primera = proximaFechaValida(bloque, hoy);
-    if (primera == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('No hay fechas próximas para este bloque.')),
-      );
-      return;
-    }
-
-    DateTime fecha = primera;
-    FranjaCita? franja;
-    String motivo = '';
-    bool saving = false;
-    String? error;
-
-    List<FranjaCita> calcular() => franjasDisponibles(
-          bloque: bloque,
-          fecha: fecha,
-          citasExistentes: _citas,
-        );
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) {
-          final franjas = calcular();
-          if (franja != null && !franjas.contains(franja)) franja = null;
-          return AlertDialog(
-            title: Text('Agendar con ${bloque.psicologoNombre}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Bloque: ${_diaNombreCompleto(bloque.diaSemana)} · ${bloque.horaInicio} - ${bloque.horaFin}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Fecha: ${DateFormat('dd/MM/yyyy').format(fecha)}',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: saving
-                            ? null
-                            : () async {
-                                final picked = await showDatePicker(
-                                  context: ctx,
-                                  initialDate: fecha,
-                                  firstDate: DateTime(
-                                    hoy.year,
-                                    hoy.month,
-                                    hoy.day,
-                                  ),
-                                  lastDate: hoy.add(
-                                    const Duration(days: kCitaHorizonteDias),
-                                  ),
-                                  // Solo los días de la semana del bloque.
-                                  selectableDayPredicate:
-                                      bloque.coincideConFecha,
-                                );
-                                if (picked != null) {
-                                  setDlg(() {
-                                    fecha = picked;
-                                    franja = null;
-                                    error = null;
-                                  });
-                                }
-                              },
-                        child: const Text('Cambiar'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Franja ($kCitaDuracionMinutos min)',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  if (franjas.isEmpty)
-                    const Text(
-                      'No quedan franjas libres ese día. Elige otra fecha.',
-                      style: TextStyle(color: AppColors.warning),
-                    )
-                  else
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: franjas
-                          .map(
-                            (f) => ChoiceChip(
-                              label: Text('${f.inicio} - ${f.fin}'),
-                              selected: franja == f,
-                              selectedColor: AppColors.primaryDark,
-                              labelStyle: TextStyle(
-                                color: franja == f
-                                    ? Colors.white
-                                    : AppColors.primaryDark,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
-                              ),
-                              onSelected: saving
-                                  ? null
-                                  : (_) => setDlg(() {
-                                        franja = f;
-                                        error = null;
-                                      }),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    maxLines: 3,
-                    enabled: !saving,
-                    onChanged: (v) => motivo = v,
-                    decoration: const InputDecoration(
-                      labelText: 'Motivo de consulta (confidencial)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        error!,
-                        style: const TextStyle(
-                          color: AppColors.dangerRed,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(ctx),
-                child: const Text('Cancelar'),
-              ),
-              ElevatedButton(
-                onPressed: (saving || franja == null)
-                    ? null
-                    : () async {
-                        if (!ConnectivityService().isOnline.value) {
-                          setDlg(
-                            () => error =
-                                'Necesitas conexión a internet para agendar una cita.',
-                          );
-                          return;
-                        }
-                        setDlg(() {
-                          saving = true;
-                          error = null;
-                        });
-                        final r =
-                            await _apiService.agendarCitaPsicologicaResult(
-                          alumnoId: widget.alumnoId,
-                          psicologoId: bloque.psicologoId,
-                          fecha: formatoFechaIso(fecha),
-                          horaInicio: franja!.inicio,
-                          horaFin: franja!.fin,
-                          motivo: motivo,
-                        );
-                        if (!ctx.mounted) return;
-
-                        if (r.isSuccess) {
-                          Navigator.pop(ctx);
-                          await _cargar();
-                          if (!mounted) return;
-                          _tabs.animateTo(0);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Cita psicológica agendada.'),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        } else {
-                          setDlg(() {
-                            saving = false;
-                            error = mensajeAgendarCita(r);
-                          });
-                          // 409: otra cita ocupó el hueco; refrescar para recalcular franjas.
-                          if (r.isConflict) {
-                            final fresh = await _apiService
-                                .getCitasAlumnoResult(widget.alumnoId);
-                            if (mounted && fresh.data != null) {
-                              setState(() => _citas = fresh.data!);
-                              if (ctx.mounted) setDlg(() => franja = null);
-                            }
-                          }
-                        }
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryDark,
-                  foregroundColor: Colors.white,
-                ),
-                child: Text(saving ? 'Agendando...' : 'Confirmar Cita'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
+  bool _esNueva(CitaPsicologica c) {
+    final k = _nuevaCitaKey;
+    if (k == null) return false;
+    if (c.id.isNotEmpty && c.id == k) return true;
+    return c.fecha != null &&
+        '${formatoFechaIso(c.fecha!)}|${minutosAHora(c.inicioMin)}' == k;
   }
 
-  Future<void> _cancelarCita(String citaId) async {
+  Future<void> _abrirAgendar(PsicologoDisponible p) async {
+    final r = await Navigator.of(context).push<AgendarResultado>(
+      MaterialPageRoute(
+        builder: (_) => AgendarCitaScreen(
+          alumnoId: widget.alumnoId,
+          psicologo: p,
+          citasPropias: _citasR?.data ?? const [],
+          reloj: widget.reloj,
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    _nuevaCitaKey = r.citaId ?? '${r.fecha}|${r.horaInicio}';
+    await _cargar(silent: true);
+    if (!mounted) return;
+    _tabs.animateTo(0);
+    context.avisar('Cita agendada con ${p.nombre}.');
+  }
+
+  Future<void> _cancelarCita(CitaPsicologica c) async {
+    final confirmar = await AppDialog.show<bool>(
+      context,
+      title: '¿Cancelar esta cita?',
+      content: Text(
+        'Tu cita con ${_nombrePsicologo(c)} el ${_fechaTexto(c.fecha)} '
+        'a las ${minutosAHora(c.inicioMin)} se cancelará y el horario quedará libre.',
+      ),
+      actions: [
+        Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Conservar cita'),
+          ),
+        ),
+        Builder(
+          builder: (ctx) => FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sí, cancelar'),
+          ),
+        ),
+      ],
+    );
+    if (confirmar != true || !mounted) return;
     final r = await _apiService.actualizarEstadoCitaResult(
-      citaId: citaId,
+      citaId: c.id,
       estado: 'cancelada',
       motivoCancelacion: 'Cancelada por el estudiante',
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(r.isSuccess ? 'Cita cancelada.' : r.userMessage),
-        backgroundColor: r.isSuccess ? AppColors.success : AppColors.dangerRed,
-      ),
-    );
+    context.avisar(r.isSuccess ? 'Cita cancelada.' : r.userMessage,
+        error: !r.isSuccess);
     // 409: la cita cambió de estado en el servidor; refrescar también.
-    if (r.isSuccess || r.isConflict) await _cargar();
+    if (r.isSuccess || r.isConflict) await _cargar(silent: true);
   }
 
-  Widget _listaCitas() {
-    if (_errorCitas != null) {
-      return StateMessageView(
-        icon: Icons.error_outline,
-        title: 'No se pudieron cargar tus citas',
-        message: _errorCitas,
-        isError: true,
-        onRetry: _cargar,
-      );
-    }
-    if (_citas.isEmpty) {
-      return StateMessageView(
-        icon: Icons.event_available_outlined,
-        title: 'No tienes citas registradas',
-        message:
-            'Revisa los horarios disponibles en la pestaña "Agendar Cita".',
-        onRetry: _cargar,
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _cargar,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(14),
-        itemCount: _citas.length,
-        itemBuilder: (ctx, i) {
-          final c = _citas[i];
-          final est = (c['estado'] ?? 'agendada').toString();
-          final psi =
-              (c['psicologo_nombre'] ?? c['psicologoNombre'] ?? 'Psicología')
-                  .toString();
-          final fecha = parseFechaLocal(c['fecha']);
-          final estadoCita = CitaEstado.parse(est) ?? CitaEstado.agendada;
-          final horario =
-              '${fecha != null ? fechaConDia(fecha) : (c['fecha'] ?? '')} · ${_hhmm(c['hora_inicio'] ?? c['horaInicio'])} - ${_hhmm(c['hora_fin'] ?? c['horaFin'])}';
-          return Card(
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.psychology_outlined,
-                          color: Theme.of(context).colorScheme.secondary),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(psi,
-                            style: Theme.of(context).textTheme.titleMedium),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(horario, style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      StatusChip.citaOf(context, estadoCita),
-                      if (est == 'agendada')
-                        TextButton.icon(
-                          onPressed: () => _cancelarCita(c['id'].toString()),
-                          icon: const Icon(Icons.cancel_outlined),
-                          label: const Text('Cancelar cita'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
+  void _verDetalle(CitaPsicologica c) {
+    AppBottomSheet.show<void>(
+      context,
+      title: 'Detalle de la cita',
+      builder: (ctx) => _DetalleCita(
+        cita: c,
+        puedeCancelar: c.esProxima(_ahora()),
+        onCancelar: () {
+          Navigator.pop(ctx);
+          _cancelarCita(c);
         },
       ),
     );
   }
 
-  Widget _listaDisponibilidad() {
-    if (_errorDisp != null) {
-      return StateMessageView(
-        icon: Icons.error_outline,
-        title: 'No se pudieron cargar los horarios',
-        message: _errorDisp,
-        isError: true,
-        onRetry: _cargar,
-      );
-    }
-    if (_bloques.isEmpty) {
-      return StateMessageView(
-        icon: Icons.event_busy_outlined,
-        title: 'No hay horarios de atención publicados',
-        message: 'Intenta de nuevo más tarde.',
-        onRetry: _cargar,
-      );
-    }
-    return Column(
-      children: [
-        if (_dispFromCache) const CacheNoticeBar(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _cargar,
-            child: ListView.builder(
-              padding: const EdgeInsets.all(14),
-              itemCount: _bloques.length,
-              itemBuilder: (ctx, i) {
-                final b = _bloques[i];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: AppColors.primaryDark,
-                      child: Icon(Icons.calendar_month, color: Colors.white),
-                    ),
-                    title: Text(
-                      b.psicologoNombre,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${_diaNombreCompleto(b.diaSemana)} · ${b.horaInicio} - ${b.horaFin}',
-                    ),
-                    trailing: ElevatedButton(
-                      onPressed: () => _agendarDesdeBloque(b),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryDark,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: const Text('Agendar'),
-                    ),
-                  ),
-                );
-              },
-            ),
+  Widget _tabMisCitas() {
+    return AsyncView<List<Map<String, dynamic>>>(
+      result: _citasR,
+      onRetry: _cargar,
+      emptyIcon: Icons.event_available_outlined,
+      emptyTitle: 'Aún no tienes citas',
+      emptyMessage:
+          'Agenda una cita con un psicólogo en la pestaña "Agendar cita".',
+      emptyActionLabel: 'Agendar cita',
+      onEmptyAction: () => _tabs.animateTo(1),
+      builder: (context, _) {
+        final ahora = _ahora();
+        final g = agruparCitasAlumno(_citas, ahora: ahora);
+        return ListaCentrada(
+          onRefresh: () => _cargar(silent: true),
+          children: [
+            if (g.proxima != null)
+              _ProximaCitaCard(
+                cita: g.proxima!,
+                nueva: _esNueva(g.proxima!),
+                onTap: () => _verDetalle(g.proxima!),
+                onCancelar: () => _cancelarCita(g.proxima!),
+              )
+            else
+              _SinProximaCard(onAgendar: () => _tabs.animateTo(1)),
+            if (g.proximas.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              SectionHeader(
+                title: 'Próximas',
+                subtitle: g.proximas.length == 1
+                    ? '1 cita más agendada'
+                    : '${g.proximas.length} citas más agendadas',
+              ),
+              for (final c in g.proximas)
+                _CitaTile(
+                  cita: c,
+                  nueva: _esNueva(c),
+                  onTap: () => _verDetalle(c),
+                ),
+            ],
+            if (g.historial.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              const SectionHeader(
+                title: 'Historial',
+                subtitle: 'Completadas, canceladas y pasadas',
+              ),
+              for (final c in g.historial)
+                _CitaTile(
+                  cita: c,
+                  nueva: _esNueva(c),
+                  onTap: () => _verDetalle(c),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tabAgendar() {
+    return AsyncView<List<Map<String, dynamic>>>(
+      result: _dispR,
+      onRetry: _cargar,
+      isEmpty: (_) => _psicologos.isEmpty,
+      emptyIcon: Icons.event_busy_outlined,
+      emptyTitle: 'No hay horarios de atención publicados',
+      emptyMessage: 'Intenta de nuevo más tarde.',
+      builder: (context, _) => ListaCentrada(
+        onRefresh: () => _cargar(silent: true),
+        children: [
+          const SectionHeader(
+            title: 'Elige a tu psicólogo',
+            subtitle: 'Paso 1 de 4 · Revisa sus días y horarios de atención',
           ),
-        ),
-      ],
+          for (final p in _psicologos)
+            _PsicologoCard(psicologo: p, onElegir: () => _abrirAgendar(p)),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
+        backgroundColor: scheme.surfaceContainerLow,
         appBar: AppTopBar(
           title: 'Orientación Psicológica',
           bottom: TabBar(
             controller: _tabs,
-            indicatorColor: AppColors.badgeGold,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
+            indicatorColor: sem.badge,
+            labelColor: scheme.onPrimary,
+            unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.7),
             tabs: const [
-              Tab(text: 'Mis Citas'),
-              Tab(text: 'Agendar Cita'),
+              Tab(text: 'Mis citas'),
+              Tab(text: 'Agendar cita'),
             ],
           ),
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabs,
-                children: [_listaCitas(), _listaDisponibilidad()],
-              ),
+        body: TabBarView(
+          controller: _tabs,
+          children: [_tabMisCitas(), _tabAgendar()],
+        ),
       ),
     );
   }
 }
 
+/// Tarjeta de un psicólogo con sus días y horarios (paso 1).
+class _PsicologoCard extends StatelessWidget {
+  const _PsicologoCard({required this.psicologo, required this.onElegir});
+  final PsicologoDisponible psicologo;
+  final VoidCallback onElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                PsicologoAvatar(nombre: psicologo.nombre, radius: 26),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(psicologo.nombre, style: t.titleMedium),
+                      if ((psicologo.correo ?? '').isNotEmpty)
+                        Text(
+                          psicologo.correo!,
+                          style: t.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('Días y horarios de atención', style: t.labelLarge),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final b in psicologo.bloques)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xxs + 2),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Text(
+                      '${nombreDiaSemana(b.diaSemana)} ${b.horaInicio}–${b.horaFin}',
+                      style: t.bodyMedium,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PrimaryButton(
+              label: 'Elegir día y hora',
+              icon: Icons.event_available,
+              expand: true,
+              onPressed: onElegir,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Tu próxima cita": tarjeta destacada.
+class _ProximaCitaCard extends StatelessWidget {
+  const _ProximaCitaCard({
+    required this.cita,
+    required this.nueva,
+    required this.onTap,
+    required this.onCancelar,
+  });
+  final CitaPsicologica cita;
+  final bool nueva;
+  final VoidCallback onTap;
+  final VoidCallback onCancelar;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final fg = scheme.onPrimary;
+    return Card(
+      color: scheme.primary,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Tu próxima cita',
+                        style: t.labelLarge
+                            ?.copyWith(color: fg.withValues(alpha: 0.85)),
+                      ),
+                    ),
+                  ),
+                  if (nueva) const _EtiquetaNueva(),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  PsicologoAvatar(
+                      nombre: _nombrePsicologo(cita),
+                      radius: 24,
+                      invertido: true),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Con',
+                            style: t.bodySmall
+                                ?.copyWith(color: fg.withValues(alpha: 0.85))),
+                        Text(_nombrePsicologo(cita),
+                            style: t.titleMedium?.copyWith(color: fg)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DatoFila(
+                icon: Icons.calendar_month_outlined,
+                label: 'Fecha',
+                value: cita.fecha == null
+                    ? 'Sin fecha'
+                    : fechaConDiaCap(cita.fecha!),
+                color: fg,
+              ),
+              DatoFila(
+                icon: Icons.schedule,
+                label: 'Hora',
+                value: '${cita.horario} · ${cita.duracionMin} min',
+                color: fg,
+              ),
+              if ((cita.motivo ?? '').isNotEmpty)
+                DatoFila(
+                  icon: Icons.notes_outlined,
+                  label: 'Motivo',
+                  value: cita.motivo!,
+                  color: fg,
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  StatusChip.citaOf(context,
+                      CitaEstado.parse(cita.estado) ?? CitaEstado.agendada),
+                  OutlinedButton.icon(
+                    onPressed: onCancelar,
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancelar cita'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: fg,
+                      side: BorderSide(color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EtiquetaNueva extends StatelessWidget {
+  const _EtiquetaNueva();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
+      decoration: BoxDecoration(
+        color: sem.badge,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Text(
+        'Nueva',
+        style: Theme.of(context)
+            .textTheme
+            .labelSmall
+            ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+/// Aviso cuando el alumno no tiene citas por venir.
+class _SinProximaCard extends StatelessWidget {
+  const _SinProximaCard({required this.onAgendar});
+  final VoidCallback onAgendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.event_available_outlined, color: scheme.secondary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text('No tienes citas próximas', style: t.titleMedium),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Agenda una cita con tu psicólogo cuando lo necesites.',
+              style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            SecondaryButton(
+              label: 'Agendar cita',
+              icon: Icons.add,
+              onPressed: onAgendar,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de cita (próximas e historial): psicólogo, fecha, hora y estado.
+class _CitaTile extends StatelessWidget {
+  const _CitaTile(
+      {required this.cita, required this.onTap, this.nueva = false});
+  final CitaPsicologica cita;
+  final VoidCallback onTap;
+  final bool nueva;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final estado = CitaEstado.parse(cita.estado) ?? CitaEstado.agendada;
+    final cancelada = estado == CitaEstado.cancelada;
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: nueva
+            ? BorderSide(color: scheme.primary, width: 2)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PsicologoAvatar(nombre: _nombrePsicologo(cita), radius: 20),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Con ${_nombrePsicologo(cita)}',
+                            style: t.titleMedium),
+                        Text(
+                          cita.fecha == null
+                              ? 'Sin fecha'
+                              : fechaConDiaCap(cita.fecha!),
+                          style: t.bodyMedium,
+                        ),
+                        Text(
+                          '${cita.horario} · ${cita.duracionMin} min',
+                          style: t.bodyMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  StatusChip.citaOf(context, estado),
+                  if (nueva) const _EtiquetaNueva(),
+                ],
+              ),
+              if (cancelada && (cita.motivoCancelacion ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                    'Motivo de cancelación: ${cita.motivoCancelacion}',
+                    style:
+                        t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Contenido del detalle de una cita (bottom sheet).
+class _DetalleCita extends StatelessWidget {
+  const _DetalleCita({
+    required this.cita,
+    required this.puedeCancelar,
+    required this.onCancelar,
+  });
+  final CitaPsicologica cita;
+  final bool puedeCancelar;
+  final VoidCallback onCancelar;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final estado = CitaEstado.parse(cita.estado) ?? CitaEstado.agendada;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            PsicologoAvatar(nombre: _nombrePsicologo(cita), radius: 26),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_nombrePsicologo(cita), style: t.titleMedium),
+                  if ((cita.psicologoCorreo ?? '').isNotEmpty)
+                    Text(
+                      cita.psicologoCorreo!,
+                      style:
+                          t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: StatusChip.citaOf(context, estado),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        DatoFila(
+          icon: Icons.calendar_month_outlined,
+          label: 'Fecha',
+          value: cita.fecha == null ? 'Sin fecha' : fechaConDiaCap(cita.fecha!),
+        ),
+        DatoFila(icon: Icons.schedule, label: 'Hora', value: cita.horario),
+        DatoFila(
+          icon: Icons.timer_outlined,
+          label: 'Duración',
+          value: '${cita.duracionMin} minutos',
+        ),
+        if (cita.esSeguimiento)
+          const DatoFila(
+            icon: Icons.repeat,
+            label: 'Tipo',
+            value: 'Cita de seguimiento',
+          ),
+        if ((cita.motivo ?? '').isNotEmpty)
+          DatoFila(
+              icon: Icons.notes_outlined, label: 'Motivo', value: cita.motivo!),
+        if ((cita.motivoCancelacion ?? '').isNotEmpty)
+          DatoFila(
+            icon: Icons.cancel_outlined,
+            label: 'Motivo de cancelación',
+            value: cita.motivoCancelacion!,
+          ),
+        if (puedeCancelar) ...[
+          const SizedBox(height: AppSpacing.sm),
+          SecondaryButton(
+            label: 'Cancelar cita',
+            icon: Icons.cancel_outlined,
+            expand: true,
+            onPressed: onCancelar,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PSICÓLOGO
+// ═══════════════════════════════════════════════════════════════════════════
+
 class PsicologoDashboardScreen extends StatefulWidget {
   final String userId;
   final String? nombre;
+
+  /// Reloj inyectable para pruebas.
+  final DateTime Function()? reloj;
 
   const PsicologoDashboardScreen({
     super.key,
     required this.userId,
     this.nombre,
+    this.reloj,
   });
 
   @override
@@ -567,12 +747,14 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
   final ApiService _apiService = ApiService();
   late final TabController _tabs;
 
-  List<Map<String, dynamic>> _agenda = [];
+  ApiResult<List<Map<String, dynamic>>>? _agendaR;
+  ApiResult<List<Map<String, dynamic>>>? _dispR;
+  List<CitaPsicologica> _citas = [];
   List<BloqueDisponibilidad> _bloques = [];
-  bool _isLoading = true;
-  bool _dispFromCache = false;
-  String? _errorAgenda;
-  String? _errorDisp;
+  FiltroAgenda _filtro = FiltroAgenda.proximas;
+  DateTime? _diaSel;
+
+  DateTime _ahora() => (widget.reloj ?? DateTime.now)();
 
   @override
   void initState() {
@@ -587,32 +769,27 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
     super.dispose();
   }
 
-  Future<void> _cargar() async {
-    setState(() {
-      _isLoading = true;
-      _errorAgenda = null;
-      _errorDisp = null;
-    });
+  Future<void> _cargar({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _agendaR = null;
+        _dispR = null;
+      });
+    }
     final agendaF = _apiService.getAgendaPsicologoResult(widget.userId);
     final dispF = _apiService.getDisponibilidadPsicologosResult();
     final agendaR = await agendaF;
     final dispR = await dispF;
     if (!mounted) return;
     setState(() {
-      _isLoading = false;
-      if (agendaR.data != null) {
-        _agenda = agendaR.data!;
-      } else {
-        _errorAgenda = agendaR.userMessage;
-      }
-      if (dispR.data != null) {
-        _bloques = aplanarDisponibilidad(dispR.data!)
-            .where((b) => b.psicologoId == widget.userId)
-            .toList();
-        _dispFromCache = dispR.fromCache;
-      } else {
-        _errorDisp = dispR.userMessage;
-      }
+      _agendaR = agendaR;
+      _dispR = dispR;
+      _citas = (agendaR.data ?? const [])
+          .map(CitaPsicologica.fromJson)
+          .toList(growable: false);
+      _bloques = aplanarDisponibilidad(dispR.data ?? const [])
+          .where((b) => b.psicologoId == widget.userId)
+          .toList();
     });
   }
 
@@ -629,61 +806,19 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
       motivoCancelacion: motivo,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          r.isSuccess ? 'Cita marcada como $nuevoEstado.' : r.userMessage,
-        ),
-        backgroundColor: r.isSuccess ? AppColors.success : AppColors.dangerRed,
-      ),
+    final etiqueta = nuevoEstado == 'no_asistio' ? 'no asistió' : nuevoEstado;
+    context.avisar(
+      r.isSuccess ? 'Cita marcada como $etiqueta.' : r.userMessage,
+      error: !r.isSuccess,
     );
     // 409: transición inválida => el estado real cambió; refrescar.
-    if (r.isSuccess || r.isConflict) await _cargar();
+    if (r.isSuccess || r.isConflict) await _cargar(silent: true);
   }
 
-  Future<String?> _pedirMotivoCancelacion() async {
-    final ctrl = TextEditingController();
-    String? error;
-    final res = await showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Cancelar cita'),
-          content: TextField(
-            controller: ctrl,
-            maxLines: 3,
-            decoration: InputDecoration(
-              labelText: 'Motivo de la cancelación (obligatorio)',
-              border: const OutlineInputBorder(),
-              errorText: error,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Volver'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (ctrl.text.trim().isEmpty) {
-                  setDlg(() => error = 'Escribe el motivo.');
-                  return;
-                }
-                Navigator.pop(ctx, ctrl.text.trim());
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.dangerRed,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Cancelar cita'),
-            ),
-          ],
-        ),
-      ),
-    );
-    ctrl.dispose();
-    return res;
-  }
+  Future<String?> _pedirMotivoCancelacion() => showDialog<String>(
+        context: context,
+        builder: (_) => const _MotivoCancelacionDialog(),
+      );
 
   Future<void> _agregarBloqueDisponibilidad() async {
     int dia = 1;
@@ -707,85 +842,78 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Nuevo horario de atención'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  value: dia,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Día de la semana',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [1, 2, 3, 4, 5, 6]
-                      .map(
-                        (d) => DropdownMenuItem(
-                          value: d,
-                          child: Text(
-                            _diaNombreCompleto(d),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+        builder: (ctx, setDlg) => AppDialog(
+          title: 'Nuevo horario de atención',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: dia,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Día de la semana',
+                ),
+                items: [1, 2, 3, 4, 5, 6]
+                    .map(
+                      (d) => DropdownMenuItem(
+                        value: d,
+                        child: Text(
+                          nombreDiaSemana(d),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      )
-                      .toList(),
-                  onChanged: saving
-                      ? null
-                      : (v) {
-                          if (v != null) setDlg(() => dia = v);
-                        },
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: saving
-                            ? null
-                            : () async {
-                                final h = await elegirHora(ctx, inicio);
-                                if (h != null) setDlg(() => inicio = h);
-                              },
-                        child: Text('Inicio: ${minutosAHora(inicio)}'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: saving
-                            ? null
-                            : () async {
-                                final h = await elegirHora(ctx, fin);
-                                if (h != null) setDlg(() => fin = h);
-                              },
-                        child: Text('Fin: ${minutosAHora(fin)}'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      error!,
-                      style: const TextStyle(
-                        color: AppColors.dangerRed,
-                        fontSize: 13,
-                      ),
-                    ),
+                    )
+                    .toList(),
+                onChanged: saving
+                    ? null
+                    : (v) {
+                        if (v != null) setDlg(() => dia = v);
+                      },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SecondaryButton(
+                label: 'Inicio: ${minutosAHora(inicio)}',
+                icon: Icons.schedule,
+                expand: true,
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final h = await elegirHora(ctx, inicio);
+                        if (h != null) setDlg(() => inicio = h);
+                      },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              SecondaryButton(
+                label: 'Fin: ${minutosAHora(fin)}',
+                icon: Icons.schedule,
+                expand: true,
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final h = await elegirHora(ctx, fin);
+                        if (h != null) setDlg(() => fin = h);
+                      },
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    error!,
+                    style: Theme.of(ctx)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: Theme.of(ctx).colorScheme.error),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancelar'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: saving
                   ? null
                   : () async {
@@ -810,7 +938,7 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
                       if (!ctx.mounted) return;
                       if (r.isSuccess) {
                         Navigator.pop(ctx);
-                        await _cargar();
+                        await _cargar(silent: true);
                       } else {
                         setDlg(() {
                           saving = false;
@@ -818,10 +946,6 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
                         });
                       }
                     },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: Colors.white,
-              ),
               child: Text(saving ? 'Guardando...' : 'Agregar'),
             ),
           ],
@@ -831,262 +955,236 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
   }
 
   Future<void> _eliminarBloque(BloqueDisponibilidad b) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Eliminar horario'),
-        content: Text(
-          '¿Eliminar ${_diaNombreCompleto(b.diaSemana)} ${b.horaInicio} - ${b.horaFin}?',
-        ),
-        actions: [
-          TextButton(
+    final confirm = await AppDialog.show<bool>(
+      context,
+      title: 'Eliminar horario',
+      content: Text(
+        '¿Eliminar ${nombreDiaSemana(b.diaSemana)} ${b.horaInicio} - ${b.horaFin}?',
+      ),
+      actions: [
+        Builder(
+          builder: (ctx) => TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar'),
           ),
-          ElevatedButton(
+        ),
+        Builder(
+          builder: (ctx) => FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.dangerRed,
-              foregroundColor: Colors.white,
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             child: const Text('Eliminar'),
           ),
-        ],
-      ),
+        ),
+      ],
     );
     if (confirm != true || !mounted) return;
     // Se elimina por el id del BLOQUE de disponibilidad (no el del psicólogo).
     final r = await _apiService.eliminarDisponibilidadPsicologoResult(b.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(r.isSuccess ? 'Horario eliminado.' : r.userMessage),
-        backgroundColor: r.isSuccess ? AppColors.success : AppColors.dangerRed,
+    context.avisar(r.isSuccess ? 'Horario eliminado.' : r.userMessage,
+        error: !r.isSuccess);
+    if (r.isSuccess || r.isNotFound) await _cargar(silent: true);
+  }
+
+  void _abrirNota(CitaPsicologica c) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NotaClinicaScreen(
+          citaId: c.id,
+          alumnoNombre: c.alumnoNombre ?? 'Alumno',
+        ),
       ),
     );
-    if (r.isSuccess || r.isNotFound) await _cargar();
+  }
+
+  // ─── Agenda por días ───────────────────────────────────────────────────────
+
+  /// Día mostrado: el elegido si sigue disponible; si no, hoy o el siguiente
+  /// con citas (o el más reciente).
+  DateTime? _elegirDia(List<DateTime> dias, DateTime hoy) {
+    if (dias.isEmpty) return null;
+    if (_diaSel != null && dias.contains(_diaSel)) return _diaSel;
+    if (_filtro == FiltroAgenda.historial) return dias.first;
+    return dias.firstWhere((d) => !d.isBefore(hoy), orElse: () => dias.last);
   }
 
   Widget _tabAgenda() {
-    if (_errorAgenda != null) {
-      return StateMessageView(
-        icon: Icons.error_outline,
-        title: 'No se pudo cargar tu agenda',
-        message: _errorAgenda,
-        isError: true,
-        onRetry: _cargar,
-      );
-    }
-    if (_agenda.isEmpty) {
-      return StateMessageView(
-        icon: Icons.event_note_outlined,
-        title: 'No hay citas registradas en tu agenda',
-        onRetry: _cargar,
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _cargar,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(14),
-        itemCount: _agenda.length,
-        itemBuilder: (ctx, i) {
-          final c = _agenda[i];
-          final alumno =
-              (c['alumno_nombre'] ?? c['alumnoNombre'] ?? 'Alumno').toString();
-          final estado = (c['estado'] ?? 'agendada').toString();
-          final citaId = c['id'].toString();
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+    return AsyncView<List<Map<String, dynamic>>>(
+      result: _agendaR,
+      onRetry: _cargar,
+      emptyIcon: Icons.event_note_outlined,
+      emptyTitle: 'No hay citas en tu agenda',
+      emptyMessage: 'Cuando un alumno agende contigo, aparecerá aquí.',
+      builder: (context, _) {
+        final scheme = Theme.of(context).colorScheme;
+        final ahora = _ahora();
+        final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+        final filtradas = filtrarAgenda(_citas, _filtro, ahora: ahora);
+        final porDia = agruparCitasPorDia(filtradas);
+        final dias = porDia.keys.toList()
+          ..sort((a, b) => _filtro == FiltroAgenda.historial
+              ? b.compareTo(a)
+              : a.compareTo(b));
+        final sel = _elegirDia(dias, hoy);
+        return ListaCentrada(
+          onRefresh: () => _cargar(silent: true),
+          children: [
+            KpiGrid(
+              children: [
+                KpiCard(
+                  label: 'Citas hoy',
+                  value: '${citasActivasEnDia(_citas, hoy)}',
+                  icon: Icons.today_outlined,
+                ),
+                KpiCard(
+                  label: 'Esta semana',
+                  value: '${citasActivasEnSemana(_citas, hoy)}',
+                  icon: Icons.date_range_outlined,
+                ),
+              ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          alumno,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15.5,
-                            color: AppColors.primaryDark,
-                          ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final (f, label) in const [
+                  (FiltroAgenda.proximas, 'Próximas'),
+                  (FiltroAgenda.todas, 'Todas'),
+                  (FiltroAgenda.historial, 'Historial'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _filtro == f,
+                    showCheckmark: false,
+                    selectedColor: scheme.primary,
+                    labelStyle: Theme.of(context)
+                        .textTheme
+                        .labelLarge
+                        ?.copyWith(
+                          color:
+                              _filtro == f ? scheme.onPrimary : scheme.primary,
                         ),
+                    onSelected: (_) => setState(() {
+                      _filtro = f;
+                      _diaSel = null;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (sel == null)
+              _SinCitasFiltro(filtro: _filtro)
+            else ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final d in dias) ...[
+                      _DiaAgendaItem(
+                        fecha: d,
+                        ahora: ahora,
+                        total: porDia[d]!.length,
+                        seleccionado: d == sel,
+                        onTap: () => setState(() => _diaSel = d),
                       ),
-                      Chip(
-                        label: Text(
-                          estado.toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
+                      const SizedBox(width: AppSpacing.xs),
                     ],
-                  ),
-                  Text(
-                    '${c['fecha'] ?? ''} · ${_hhmm(c['hora_inicio'] ?? c['horaInicio'])} - ${_hhmm(c['hora_fin'] ?? c['horaFin'])}',
-                    style: TextStyle(color: Colors.grey[700]),
-                  ),
-                  if ((c['motivo'] ?? '').toString().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Motivo: ${c['motivo']}',
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => NotaClinicaScreen(
-                                citaId: citaId,
-                                alumnoNombre: alumno,
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.lock_outline, size: 16),
-                        label: const Text('Nota Clínica'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryDark,
-                          foregroundColor: Colors.white,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ),
-                      // Solo una cita agendada admite transición de estado (si no, 409).
-                      if (estado == 'agendada')
-                        PopupMenuButton<String>(
-                          onSelected: (v) => _cambiarEstado(citaId, v),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'completada',
-                              child: Text('Marcar Completada'),
-                            ),
-                            PopupMenuItem(
-                              value: 'no_asistio',
-                              child: Text('No asistió'),
-                            ),
-                            PopupMenuItem(
-                              value: 'cancelada',
-                              child: Text('Cancelar cita'),
-                            ),
-                          ],
-                          child: const Chip(
-                            label: Text('Estado'),
-                            avatar: Icon(Icons.edit, size: 16),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
-      ),
+              const SizedBox(height: AppSpacing.sm),
+              SectionHeader(
+                title: encabezadoDia(sel, ahora),
+                subtitle: porDia[sel]!.length == 1
+                    ? '1 cita'
+                    : '${porDia[sel]!.length} citas',
+              ),
+              for (final c in porDia[sel]!)
+                _CitaAgendaCard(
+                  cita: c,
+                  onNota: () => _abrirNota(c),
+                  onEstado: (v) => _cambiarEstado(c.id, v),
+                ),
+            ],
+            const SizedBox(height: 72),
+          ],
+        );
+      },
     );
   }
 
   Widget _tabDisponibilidad() {
-    if (_errorDisp != null) {
-      return StateMessageView(
-        icon: Icons.error_outline,
-        title: 'No se pudo cargar tu disponibilidad',
-        message: _errorDisp,
-        isError: true,
-        onRetry: _cargar,
-      );
-    }
-    if (_bloques.isEmpty) {
-      return StateMessageView(
-        icon: Icons.schedule_outlined,
-        title: 'Aún no publicas horarios de atención',
-        message: 'Usa el botón + para agregar un bloque.',
-        onRetry: _cargar,
-      );
-    }
-    return Column(
-      children: [
-        if (_dispFromCache) const CacheNoticeBar(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _cargar,
-            child: ListView.builder(
-              padding: const EdgeInsets.all(14),
-              itemCount: _bloques.length,
-              itemBuilder: (ctx, i) {
-                final b = _bloques[i];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  color: Colors.white,
-                  child: ListTile(
-                    leading: const Icon(
-                      Icons.schedule,
-                      color: AppColors.primaryDark,
-                    ),
-                    title: Text(
-                      _diaNombreCompleto(b.diaSemana),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text('${b.horaInicio} - ${b.horaFin}'),
-                    trailing: IconButton(
-                      tooltip: 'Eliminar horario',
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: AppColors.dangerRed,
-                      ),
-                      onPressed: () => _eliminarBloque(b),
-                    ),
-                  ),
-                );
-              },
+    return AsyncView<List<Map<String, dynamic>>>(
+      result: _dispR,
+      onRetry: _cargar,
+      isEmpty: (_) => _bloques.isEmpty,
+      emptyIcon: Icons.schedule_outlined,
+      emptyTitle: 'Aún no publicas horarios de atención',
+      emptyMessage: 'Usa el botón + para agregar un bloque.',
+      builder: (context, _) {
+        final scheme = Theme.of(context).colorScheme;
+        return ListaCentrada(
+          onRefresh: () => _cargar(silent: true),
+          children: [
+            const SectionHeader(
+              title: 'Tus horarios de atención',
+              subtitle: 'Los alumnos agendan dentro de estos bloques.',
             ),
-          ),
-        ),
-      ],
+            for (final b in _bloques)
+              Card(
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: AppListTile(
+                  leading: Icon(Icons.schedule, color: scheme.primary),
+                  title: nombreDiaSemana(b.diaSemana),
+                  subtitle: '${b.horaInicio} – ${b.horaFin}',
+                  trailing: IconButton(
+                    tooltip: 'Eliminar horario',
+                    icon: Icon(Icons.delete_outline, color: scheme.error),
+                    onPressed: () => _eliminarBloque(b),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 72),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sem = Theme.of(context).extension<AppSemanticColors>() ??
+        AppSemanticColors.light;
     return SessionWrapper(
       child: Scaffold(
-        backgroundColor: AppColors.surfaceLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
-          title: const Text('CONTROL+ · Psicología'),
-          actions: [
+        backgroundColor: scheme.surfaceContainerLow,
+        appBar: AppTopBar(
+          title: 'CONTROL+ · Psicología',
+          trailing: [
             RoleSwitcherButton(
               currentRole: 'psicologo',
               userId: widget.userId,
               nombre: widget.nombre,
             ),
-            IconButton(
-              tooltip: 'Noticias',
-              icon: const Icon(Icons.newspaper),
+          ],
+          actions: [
+            AppAction(
+              icon: Icons.newspaper,
+              label: 'Noticias',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const NoticiasFeedScreen()),
               ),
             ),
-            IconButton(
-              tooltip: 'Mi QR',
-              icon: const Icon(Icons.qr_code_2),
+            AppAction(
+              icon: Icons.qr_code_2,
+              label: 'Mi QR',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -1094,9 +1192,9 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Mi Perfil',
-              icon: const Icon(Icons.person_outline),
+            AppAction(
+              icon: Icons.person_outline,
+              label: 'Mi Perfil',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -1110,9 +1208,9 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
           ],
           bottom: TabBar(
             controller: _tabs,
-            indicatorColor: AppColors.badgeGold,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
+            indicatorColor: sem.badge,
+            labelColor: scheme.onPrimary,
+            unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.7),
             tabs: const [
               Tab(text: 'Agenda'),
               Tab(text: 'Disponibilidad'),
@@ -1120,17 +1218,273 @@ class _PsicologoDashboardScreenState extends State<PsicologoDashboardScreen>
           ),
         ),
         floatingActionButton: FloatingActionButton(
+          tooltip: 'Agregar horario de atención',
           onPressed: _agregarBloqueDisponibilidad,
-          backgroundColor: AppColors.primaryDark,
-          foregroundColor: Colors.white,
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
           child: const Icon(Icons.add_alarm),
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabs,
-                children: [_tabAgenda(), _tabDisponibilidad()],
+        body: TabBarView(
+          controller: _tabs,
+          children: [_tabAgenda(), _tabDisponibilidad()],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pide el motivo de la cancelación (obligatorio para el psicólogo). Es un
+/// widget propio para que el controlador se libere junto con el diálogo (no
+/// durante su animación de salida).
+class _MotivoCancelacionDialog extends StatefulWidget {
+  const _MotivoCancelacionDialog();
+
+  @override
+  State<_MotivoCancelacionDialog> createState() =>
+      _MotivoCancelacionDialogState();
+}
+
+class _MotivoCancelacionDialogState extends State<_MotivoCancelacionDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppDialog(
+      title: 'Cancelar cita',
+      content: AppTextField(
+        label: 'Motivo de la cancelación (obligatorio)',
+        controller: _ctrl,
+        maxLines: 3,
+        errorText: _error,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Volver'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_ctrl.text.trim().isEmpty) {
+              setState(() => _error = 'Escribe el motivo.');
+              return;
+            }
+            Navigator.pop(context, _ctrl.text.trim());
+          },
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+          ),
+          child: const Text('Cancelar cita'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SinCitasFiltro extends StatelessWidget {
+  const _SinCitasFiltro({required this.filtro});
+  final FiltroAgenda filtro;
+
+  @override
+  Widget build(BuildContext context) {
+    final texto = switch (filtro) {
+      FiltroAgenda.proximas => 'No tienes citas próximas.',
+      FiltroAgenda.historial => 'Aún no hay citas en el historial.',
+      FiltroAgenda.todas => 'No hay citas registradas.',
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            Icon(Icons.event_busy_outlined,
+                color: Theme.of(context).colorScheme.secondary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(texto, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Día de la tira de la agenda con el contador de citas.
+class _DiaAgendaItem extends StatelessWidget {
+  const _DiaAgendaItem({
+    required this.fecha,
+    required this.ahora,
+    required this.total,
+    required this.seleccionado,
+    required this.onTap,
+  });
+  final DateTime fecha;
+  final DateTime ahora;
+  final int total;
+  final bool seleccionado;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final fg = seleccionado ? scheme.onPrimary : scheme.primary;
+    final conteo = total == 1 ? '1 cita' : '$total citas';
+    return Semantics(
+      button: true,
+      selected: seleccionado,
+      label: '${fechaConDiaCap(fecha)}, $conteo',
+      excludeSemantics: true,
+      child: Material(
+        color: seleccionado ? scheme.primary : scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(
+              color: seleccionado ? scheme.primary : scheme.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 72, minHeight: 88),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(etiquetaRelativa(fecha, ahora) ?? diaCorto(fecha),
+                      style: t.labelLarge?.copyWith(color: fg)),
+                  Text('${fecha.day}',
+                      style: t.titleLarge
+                          ?.copyWith(color: fg, fontWeight: FontWeight.w700)),
+                  Text(mesCorto(fecha),
+                      style: t.bodySmall?.copyWith(color: fg)),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(conteo,
+                      style: t.labelSmall?.copyWith(color: fg),
+                      textAlign: TextAlign.center),
+                ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cita en la agenda del psicólogo: SOLO hora, nombre y matrícula del alumno y
+/// estado (el motivo y el grupo no se muestran: son confidenciales).
+class _CitaAgendaCard extends StatelessWidget {
+  const _CitaAgendaCard({
+    required this.cita,
+    required this.onNota,
+    required this.onEstado,
+  });
+  final CitaPsicologica cita;
+  final VoidCallback onNota;
+  final ValueChanged<String> onEstado;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final estado = CitaEstado.parse(cita.estado) ?? CitaEstado.agendada;
+    final matricula = cita.alumnoMatricula;
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.schedule, size: 20, color: scheme.secondary),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    cita.horario,
+                    style: t.titleMedium?.copyWith(color: scheme.primary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(cita.alumnoNombre ?? 'Alumno', style: t.bodyLarge),
+            Text(
+              matricula == null
+                  ? 'Matrícula: sin registro'
+                  : 'Matrícula: $matricula',
+              style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StatusChip.citaOf(context, estado),
+                FilledButton.icon(
+                  onPressed: onNota,
+                  icon: const Icon(Icons.lock_outline, size: 18),
+                  label: const Text('Nota clínica'),
+                ),
+                // Solo una cita agendada admite transición de estado (si no, 409).
+                if (cita.agendada)
+                  PopupMenuButton<String>(
+                    tooltip: 'Cambiar estado de la cita',
+                    onSelected: onEstado,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'completada',
+                        child: Text('Marcar completada'),
+                      ),
+                      PopupMenuItem(
+                        value: 'no_asistio',
+                        child: Text('No asistió'),
+                      ),
+                      PopupMenuItem(
+                        value: 'cancelada',
+                        child: Text('Cancelar cita'),
+                      ),
+                    ],
+                    child: Container(
+                      constraints: const BoxConstraints(
+                          minHeight: AppLayout.minTouchTarget),
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: scheme.outline),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit_outlined,
+                              size: 18, color: scheme.primary),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text('Cambiar estado',
+                              style: t.labelLarge
+                                  ?.copyWith(color: scheme.primary)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
