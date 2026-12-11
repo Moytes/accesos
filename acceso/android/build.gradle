@@ -1,17 +1,3 @@
-buildscript {
-    ext.kotlin_version = '2.1.0'
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        classpath 'com.android.tools.build:gradle:8.7.3'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-        classpath 'com.google.gms:google-services:4.3.15'  // ← AGREGAR ESTA LÍNEA
-    }
-}
-
 allprojects {
     repositories {
         google()
@@ -19,14 +5,35 @@ allprojects {
     }
 }
 
-rootProject.buildDir = "../build"
+def newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.value(newBuildDir)
+
 subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    def newSubprojectBuildDir = newBuildDir.dir(project.name)
+    project.layout.buildDirectory.value(newSubprojectBuildDir)
+}
+subprojects {
+    def configurePluginCompileSdk = { proj ->
+        if (proj.plugins.hasPlugin("com.android.library")) {
+            def androidExt = proj.extensions.findByName("android")
+            if (androidExt != null) {
+                def currentSdk = androidExt.compileSdk
+                if (currentSdk == null || currentSdk < 36) {
+                    androidExt.compileSdk = 36
+                }
+            }
+        }
+    }
+    if (project.state.executed) {
+        configurePluginCompileSdk(project)
+    } else {
+        afterEvaluate(configurePluginCompileSdk)
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")
 }
 
 tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }

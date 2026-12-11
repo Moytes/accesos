@@ -83,3 +83,5 @@ ios/Pods/
 *.aab
 *.ipa
 
+# Widget Preview related
+.widget_preview/
