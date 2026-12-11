@@ -223,6 +223,8 @@ class _JustificantesTutorScreenState extends State<JustificantesTutorScreen> {
                 const SizedBox(height: AppSpacing.xxs),
                 Text(j.resumenSesiones, style: t.bodyMedium),
                 if (rango.isNotEmpty) Text(rango, style: t.bodyMedium),
+                if (j.tutorAprobado && j.totalSesiones > 0)
+                  Text('Dictamen: ${j.progresoDictamen}', style: t.bodyMedium),
                 if (recibido != null) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   Text(

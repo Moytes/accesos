@@ -120,6 +120,18 @@ class JustificanteSesion {
       );
 }
 
+/// Fase global de un justificante desde la óptica del alumno (combina la
+/// revisión del tutor con el dictamen de cada profesor).
+enum FaseJustificante {
+  revisionTutor,
+  rechazadoTutor,
+  aprobadoTutor,
+  enDictamen,
+  justificado,
+  dictamenParcial,
+  rechazado,
+}
+
 /// Justificante completo con datos del alumno y sus sesiones.
 class Justificante {
   const Justificante({
@@ -299,6 +311,34 @@ class Justificante {
   int get aplicadas => sesiones.where((s) => s.aplicada).length;
   int get rechazadas => sesiones.where((s) => s.rechazada).length;
   int get dictaminadas => sesiones.where((s) => s.dictaminada).length;
+
+  /// Fase global: el estado sintético del backend vale 'aprobado' mientras
+  /// queden sesiones por dictaminar, por eso se calcula con las sesiones.
+  FaseJustificante get fase {
+    if (tutorPendiente) return FaseJustificante.revisionTutor;
+    if (tutorRechazado) return FaseJustificante.rechazadoTutor;
+    final n = totalSesiones;
+    if (n == 0) {
+      return switch (estado) {
+        'aplicado' => FaseJustificante.justificado,
+        'rechazado_profesor' => FaseJustificante.rechazado,
+        _ => FaseJustificante.aprobadoTutor,
+      };
+    }
+    if (pendientes > 0) return FaseJustificante.enDictamen;
+    if (rechazadas == 0) return FaseJustificante.justificado;
+    return rechazadas == n
+        ? FaseJustificante.rechazado
+        : FaseJustificante.dictamenParcial;
+  }
+
+  /// "1 de 2 materias" (o "sesiones" si una materia tiene varias fechas).
+  String get progresoDictamen {
+    final unidad = materiasDistintas.length == totalSesiones
+        ? (totalSesiones == 1 ? 'materia' : 'materias')
+        : (totalSesiones == 1 ? 'sesión' : 'sesiones');
+    return '$dictaminadas de $totalSesiones $unidad';
+  }
 
   /// "3 sesiones · 2 materias".
   String get resumenSesiones {
