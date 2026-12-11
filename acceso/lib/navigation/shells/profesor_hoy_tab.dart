@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../screens/clase_panel_screen.dart';
+import '../../screens/iniciar_clase_lector_screen.dart';
 import '../../screens/justificantes_profesor_screen.dart'
     show contarDetallesPendientes;
 import '../../screens/pedir_salon_screen.dart';
@@ -32,6 +33,18 @@ class ProfesorHoyData {
       if ('${r['clase_id']}' == claseId) {
         final e = '${r['estado'] ?? ''}'.toLowerCase();
         if (e == 'en_curso' || e == 'programada') return e;
+      }
+    }
+    return null;
+  }
+
+  /// Id de la reservación activa (en curso o programada) de la clase, si existe.
+  String? reservacionActivaId(String claseId) {
+    for (final r in reservas) {
+      if ('${r['clase_id']}' == claseId) {
+        final e = '${r['estado'] ?? ''}'.toLowerCase();
+        final id = '${r['id'] ?? ''}';
+        if ((e == 'en_curso' || e == 'programada') && id.isNotEmpty) return id;
       }
     }
     return null;
@@ -290,6 +303,25 @@ class _ProfesorHoyTabState extends State<ProfesorHoyTab> {
                 textColor: sem.onStatusText,
               ),
             ],
+            const SizedBox(height: AppSpacing.sm),
+            PrimaryButton(
+              label: 'Iniciar en el lector',
+              icon: Icons.sensors,
+              expand: true,
+              onPressed: claseId.isEmpty
+                  ? null
+                  : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => IniciarClaseLectorScreen(
+                            claseId: claseId,
+                            nombreMateria: materia,
+                            grupo: grupo,
+                            reservacionId: d.reservacionActivaId(claseId),
+                          ),
+                        ),
+                      ),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.xs,
