@@ -102,8 +102,11 @@ void main() {
     expect(find.text('Móviles · TI-401'), findsWidgets);
     expect(find.textContaining('pulsa [A]'), findsOneWidget);
     expect(find.textContaining('Escanea este QR'), findsOneWidget);
-    expect(find.textContaining('una sola vez y caduca en 5 minutos'),
+    expect(find.textContaining('iniciar y cerrar la clase'), findsOneWidget);
+    expect(find.textContaining('otra vez para cerrar'), findsWidgets);
+    expect(find.textContaining('teclear el código directamente y pulsar [#]'),
         findsOneWidget);
+    expect(find.textContaining('caduca en 5 minutos'), findsOneWidget);
     expect(find.text('Vence en 05:00'), findsOneWidget);
     expect(find.text('Generar otro'), findsOneWidget);
 
