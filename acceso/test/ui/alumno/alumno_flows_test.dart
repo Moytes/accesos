@@ -221,20 +221,68 @@ void main() {
     await unmountTree(tester);
   });
 
-  group('Psicología: citas', () {
-    testWidgets('cancelar una cita agendada envía PATCH cancelada',
+  group('Psicología: citas del alumno', () {
+    const ana = 'Dra. Ana Patricia Ruiz Domínguez';
+    final reloj = DateTime(2026, 12, 10, 8); // jueves
+
+    Future<void> abrirCitas(WidgetTester tester,
+        {DateTime Function()? clock}) async {
+      applyViewConfig(tester, const Size(360, 800), 1.0);
+      addTearDown(() => resetViewConfig(tester));
+      await tester.pumpWidget(harnessApp(CitasAlumnoScreen(
+          alumnoId: kAlumnoId, nombreAlumno: 'María López', reloj: clock)));
+      await pumpFrames(tester);
+    }
+
+    Future<void> elegirAna(WidgetTester tester) async {
+      await tester.tap(find.text('Agendar cita'));
+      await pumpFrames(tester);
+      final tarjetaAna = find.ancestor(
+          of: find.text(ana), matching: find.byType(Card));
+      await tester.tap(find.descendant(
+          of: tarjetaAna, matching: find.text('Elegir día y hora')));
+      await pumpFrames(tester);
+    }
+
+    testWidgets(
+        'próxima cita destacada: psicólogo, fecha legible, hora y duración',
+        (tester) async {
+      await abrirCitas(tester);
+      expect(find.text('Tu próxima cita'), findsOneWidget);
+      expect(find.text(ana), findsWidgets);
+      expect(find.textContaining('50 min'), findsWidgets);
+      expect(find.text('Ansiedad por exámenes'), findsOneWidget);
+      expect(find.text('Agendada'), findsOneWidget);
+      expect(find.text('Cancelar cita'), findsOneWidget);
+      // Historial: completada y cancelada con su motivo, cada una con su psicólogo.
+      await tester.scrollUntilVisible(find.text('Historial'), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Con Dr. Beto Salinas'), findsOneWidget);
+      await tester.scrollUntilVisible(
+          find.textContaining('Motivo de cancelación'), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Completada'), findsOneWidget);
+      expect(find.text('Cancelada'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('cancelar pide confirmación y luego envía PATCH cancelada',
         (tester) async {
       _instalarMocks(extra: {
         'PATCH /psicologia/citas/[^/]+/estado': (r) => http.Response('{}', 200),
       });
-      applyViewConfig(tester, const Size(360, 800), 1.0);
-      addTearDown(() => resetViewConfig(tester));
-      await tester.pumpWidget(harnessApp(const CitasAlumnoScreen(
-          alumnoId: kAlumnoId, nombreAlumno: 'María López')));
-      await pumpFrames(tester);
-      expect(find.text('Agendada'), findsOneWidget);
-      expect(find.text('Completada'), findsOneWidget);
+      await abrirCitas(tester);
       await tester.tap(find.text('Cancelar cita'));
+      await pumpFrames(tester);
+      expect(find.text('¿Cancelar esta cita?'), findsOneWidget);
+      expect(_con('PATCH', '/estado'), isEmpty, reason: 'aún sin confirmar');
+      await tester.tap(find.text('Conservar cita'));
+      await pumpFrames(tester);
+      expect(_con('PATCH', '/estado'), isEmpty);
+
+      await tester.tap(find.text('Cancelar cita'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Sí, cancelar'));
       await pumpFrames(tester);
       final patch = _con('PATCH', '/psicologia/citas/cita-1/estado');
       expect(patch, hasLength(1));
@@ -242,26 +290,160 @@ void main() {
       await unmountTree(tester);
     });
 
-    testWidgets('agendar desde un bloque elige franja y confirma',
+    testWidgets('tocar una cita abre el detalle con el correo del psicólogo',
+        (tester) async {
+      await abrirCitas(tester);
+      await tester.tap(find.text('Tu próxima cita'));
+      await pumpFrames(tester);
+      expect(find.text('Detalle de la cita'), findsOneWidget);
+      expect(find.text('ana.ruiz@uteq.edu.mx'), findsOneWidget);
+      expect(find.text('Duración'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('paso 1: una tarjeta por psicólogo con sus días y horarios',
+        (tester) async {
+      await abrirCitas(tester);
+      await tester.tap(find.text('Agendar cita'));
+      await pumpFrames(tester);
+      expect(find.text('Elige a tu psicólogo'), findsOneWidget);
+      expect(find.text(ana), findsOneWidget, reason: 'una sola tarjeta');
+      expect(find.text('Dr. Beto Salinas'), findsOneWidget);
+      expect(find.text('Lunes 09:00–13:00'), findsOneWidget);
+      expect(find.text('Miércoles 15:00–18:00'), findsOneWidget);
+      expect(find.text('Viernes 09:00–12:00'), findsOneWidget);
+      expect(find.text('Martes 10:00–14:00'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('flujo completo: psicólogo, día, hora, confirmar y POST',
         (tester) async {
       _instalarMocks(extra: {
-        'POST /psicologia/citas': (r) => http.Response('{}', 201),
+        'POST /psicologia/citas': (r) =>
+            http.Response(jsonEncode({'id': 'cita-nueva'}), 201),
       });
-      applyViewConfig(tester, const Size(360, 800), 1.0);
-      addTearDown(() => resetViewConfig(tester));
-      await tester.pumpWidget(harnessApp(const CitasAlumnoScreen(
-          alumnoId: kAlumnoId, nombreAlumno: 'María López')));
+      await abrirCitas(tester, clock: () => reloj);
+      await elegirAna(tester);
+      expect(find.text('Paso 2 de 4 · Elige el día'), findsOneWidget);
+      expect(find.text('Cita con'), findsOneWidget);
+      expect(find.text(ana), findsOneWidget);
+
+      await tester.tap(find.text('Mañana')); // viernes 11
       await pumpFrames(tester);
-      await tester.tap(find.text('Agendar Cita'));
+      expect(find.text('Paso 3 de 4 · Elige la hora'), findsOneWidget);
+      expect(find.textContaining('Viernes 11 de diciembre'), findsOneWidget);
+      await tester.tap(find.text('09:50 – 10:40'));
       await pumpFrames(tester);
-      await tester.tap(find.text('Agendar'));
+      await tester.tap(find.text('Continuar'));
       await pumpFrames(tester);
-      expect(find.textContaining('Agendar con'), findsOneWidget);
-      await tester.tap(find.byType(ChoiceChip).first);
+
+      expect(find.text('Paso 4 de 4 · Confirma'), findsOneWidget);
+      expect(find.text('Viernes 11 de diciembre'), findsOneWidget);
+      expect(find.text('09:50 – 10:40'), findsOneWidget);
+      expect(find.text('50 minutos'), findsOneWidget);
+      expect(find.textContaining('confidencial'), findsOneWidget);
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'Motivo de consulta (opcional)'),
+          'Estrés');
+      await tester.tap(find.text('Confirmar cita'));
       await pumpFrames(tester);
-      await tester.tap(find.text('Confirmar Cita'));
+
+      final post = _con('POST', '/psicologia/citas');
+      expect(post, hasLength(1));
+      final body = jsonDecode(post.first.body) as Map<String, dynamic>;
+      expect(body['psicologoId'], 'psi-1');
+      expect(body['fecha'], '2026-12-11');
+      expect(body['horaInicio'], '09:50');
+      expect(body['horaFin'], '10:40');
+      expect(body['motivo'], 'Estrés');
+      // De vuelta en "Mis citas".
+      expect(find.text('Tu próxima cita'), findsOneWidget);
+      expect(find.textContaining('Cita agendada con'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('una franja ocupada se muestra deshabilitada y no se elige',
+        (tester) async {
+      _instalarMocks(extra: {
+        'GET /psicologia/psicologos/psi-1/ocupados': (r) => http.Response(
+            jsonEncode([
+              {
+                'fecha': '2026-12-11',
+                'hora_inicio': '09:00:00',
+                'hora_fin': '09:50:00'
+              },
+            ]),
+            200),
+      });
+      await abrirCitas(tester, clock: () => reloj);
+      await elegirAna(tester);
+      expect(find.text('2 libres'), findsOneWidget);
+      await tester.tap(find.text('Mañana'));
       await pumpFrames(tester);
-      expect(_con('POST', '/psicologia/citas'), isNotEmpty);
+
+      final ocupada = find.widgetWithText(ChoiceChip, '09:00 – 09:50 · Ocupado');
+      expect(ocupada, findsOneWidget);
+      expect(tester.widget<ChoiceChip>(ocupada).onSelected, isNull);
+      await tester.tap(ocupada, warnIfMissed: false);
+      await pumpFrames(tester);
+      final continuar = find.widgetWithText(FilledButton, 'Continuar');
+      expect(tester.widget<FilledButton>(continuar).onPressed, isNull,
+          reason: 'sin hora elegida no se puede continuar');
+      expect(find.widgetWithText(ChoiceChip, '09:50 – 10:40'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('409 al confirmar: avisa, marca la hora ocupada y vuelve',
+        (tester) async {
+      _instalarMocks(extra: {
+        'POST /psicologia/citas': (r) =>
+            http.Response(jsonEncode({'message': 'Traslape'}), 409),
+      });
+      await abrirCitas(tester, clock: () => reloj);
+      await elegirAna(tester);
+      await tester.tap(find.text('Mañana'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('09:00 – 09:50'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Continuar'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Confirmar cita'));
+      await pumpFrames(tester);
+
+      expect(find.text('Paso 3 de 4 · Elige la hora'), findsOneWidget);
+      expect(find.text('Ese horario acaba de ocuparse. Elige otra hora.'),
+          findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, '09:00 – 09:50 · Ocupado'),
+          findsOneWidget);
+      // Recargó los ocupados del servidor.
+      expect(_con('GET', '/ocupados').length, greaterThanOrEqualTo(2));
+      await unmountTree(tester);
+    });
+
+    testWidgets('si el endpoint de ocupados falla, degrada con aviso',
+        (tester) async {
+      _instalarMocks(extra: {
+        'GET /psicologia/psicologos/psi-1/ocupados': (r) =>
+            http.Response('{"message":"no existe"}', 404),
+      });
+      await abrirCitas(tester, clock: () => reloj);
+      await elegirAna(tester);
+      expect(find.textContaining('No pudimos verificar'), findsOneWidget);
+      await tester.tap(find.text('Mañana'));
+      await pumpFrames(tester);
+      expect(find.widgetWithText(ChoiceChip, '09:00 – 09:50'), findsOneWidget);
+      await unmountTree(tester);
+    });
+
+    testWidgets('el botón atrás del flujo regresa un paso', (tester) async {
+      await abrirCitas(tester, clock: () => reloj);
+      await elegirAna(tester);
+      await tester.tap(find.text('Mañana'));
+      await pumpFrames(tester);
+      expect(find.text('Paso 3 de 4 · Elige la hora'), findsOneWidget);
+      await tester.tap(find.byTooltip('Atrás'));
+      await pumpFrames(tester);
+      expect(find.text('Paso 2 de 4 · Elige el día'), findsOneWidget);
       await unmountTree(tester);
     });
   });
